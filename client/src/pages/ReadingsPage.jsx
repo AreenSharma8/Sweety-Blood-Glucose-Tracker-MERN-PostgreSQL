@@ -1,159 +1,166 @@
-import { useCallback, useEffect, useState } from 'react';
-import ReadingForm from '../components/ReadingForm';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CircleAlert, Plus, X } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
+import PageHeader from '../components/layout/PageHeader';
+import DateNavigator from '../components/date/DateNavigator';
+import ProgressCard from '../components/readings/ProgressCard';
+import ReadingCard from '../components/readings/ReadingCard';
+import ReadingForm from '../components/readings/ReadingForm';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
-import { SLOTS, slotLabel } from '../lib/slots';
-import { formatDate, todayIso } from '../lib/dates';
+import { MAX_PER_DAY, SLOTS, slotLabel } from '../lib/slots';
+import { formatDate, formatLong, todayIso } from '../lib/dates';
+
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function ReadingsPage() {
+  const { user } = useAuth();
+  const toast = useToast();
   const today = todayIso();
   const [date, setDate] = useState(today);
   const [readings, setReadings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [editor, setEditor] = useState(null); // { mode: 'add'|'edit', initial, id? }
-  const [confirmingId, setConfirmingId] = useState(null); // reading awaiting delete confirmation
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const editorRef = useRef(null);
+  const cancelDelete = useCallback(() => setPendingDelete(null), []);
 
-  const load = useCallback(async () => {
-    if (!date) return;
-    setLoading(true);
+  const load = useCallback(async (forDate) => {
     setLoadError('');
     try {
-      const { data } = await api.get(`/readings?date=${date}`);
+      const { data } = await api.get(`/readings?date=${forDate}`);
       setReadings(data);
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [date]);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    setLoading(true);
+    load(date);
+  }, [date, load]);
+
+  // bring the form into view when it opens
+  useEffect(() => {
+    if (editor) editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [editor]);
 
   const bySlot = Object.fromEntries(readings.map((r) => [r.slot, r]));
+  const firstEmptySlot = SLOTS.find((s) => !bySlot[s.key])?.key;
+  const dayFull = readings.length >= MAX_PER_DAY;
 
-  function openAdd(slot) {
-    setEditor({ mode: 'add', initial: { date, slot } });
+  function changeDate(next) {
+    setDate(next);
+    setEditor(null);
   }
 
-  function openEdit(reading) {
-    setEditor({ mode: 'edit', id: reading.id, initial: reading });
-  }
+  const openAdd = (slot) => setEditor({ mode: 'add', initial: { date, slot: slot ?? firstEmptySlot ?? SLOTS[0].key } });
+  const openEdit = (reading) => setEditor({ mode: 'edit', id: reading.id, initial: reading });
 
   async function handleSave(values) {
-    if (editor.mode === 'edit') await api.put(`/readings/${editor.id}`, values);
-    else await api.post('/readings', values);
+    const isEdit = editor.mode === 'edit';
+    const res = isEdit ? await api.put(`/readings/${editor.id}`, values) : await api.post('/readings', values);
+    const saved = res.reading;
     setEditor(null);
-    await load();
+    toast.success(`${saved.slotLabel} reading ${isEdit ? 'updated' : 'saved'} for ${formatDate(saved.date)}.`);
+    if (saved.date !== date) setDate(saved.date); // show the day the reading now belongs to
+    else await load(date);
   }
 
-  async function handleDelete(reading) {
-    setConfirmingId(null);
+  async function confirmDelete() {
+    setDeleting(true);
     try {
-      await api.del(`/readings/${reading.id}`);
-      if (editor?.id === reading.id) setEditor(null);
-      await load();
+      await api.del(`/readings/${pendingDelete.id}`);
+      if (editor?.id === pendingDelete.id) setEditor(null);
+      toast.success(`${pendingDelete.slotLabel} reading deleted.`);
+      setPendingDelete(null);
+      await load(date);
     } catch (err) {
-      setLoadError(err.message);
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
     }
   }
 
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Readings</h1>
-          <p className="muted">Up to four readings a day, one per time slot.</p>
-        </div>
-        <label className="date-picker">
-          Date
-          <input
-            type="date"
-            value={date}
-            max={today}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setEditor(null);
-            }}
-          />
-        </label>
-      </div>
+  const firstName = user?.name?.split(' ')[0];
 
-      <p className="day-summary">
-        {date && formatDate(date)} · {readings.length} of 4 readings recorded
-      </p>
+  return (
+    <div className="page">
+      <PageHeader title="Readings" subtitle={`${greeting()}, ${firstName}. Add and manage your daily blood glucose readings.`}>
+        <DateNavigator value={date} onChange={changeDate} max={today} showToday today={today} />
+      </PageHeader>
+
       {loadError && (
         <p className="alert" role="alert">
-          {loadError}
+          <CircleAlert size={16} /> {loadError}
         </p>
       )}
 
-      <div className="slot-grid" aria-busy={loading}>
-        {SLOTS.map((slot) => {
-          const reading = bySlot[slot.key];
-          return (
-            <article key={slot.key} className={`card slot-card${reading ? '' : ' empty'}`}>
-              <div className="slot-name">{slot.label}</div>
-              {reading ? (
-                <>
-                  <div className="slot-value">
-                    {reading.value}
-                    <small>mg/dl</small>
-                  </div>
-                  {confirmingId === reading.id ? (
-                    <div className="slot-actions" role="group" aria-label="Confirm delete">
-                      <span className="confirm-text">Delete this reading?</span>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(reading)}>
-                        Yes, delete
-                      </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmingId(null)}>
-                        No
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="slot-actions">
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(reading)}>
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => setConfirmingId(reading.id)}
-                        aria-label={`Delete ${slot.label} reading`}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="slot-empty">No reading yet</div>
-                  <div className="slot-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => openAdd(slot.key)}
-                      aria-label={`Add ${slot.label} reading`}
-                    >
-                      + Add
-                    </button>
-                  </div>
-                </>
-              )}
-            </article>
-          );
-        })}
-      </div>
+      {loading ? (
+        <div className="readings-skeleton" aria-busy="true" aria-label="Loading readings">
+          <div className="skeleton" style={{ height: 112 }} />
+          <div className="reading-grid">
+            {SLOTS.map((s) => (
+              <div key={s.key} className="skeleton" style={{ height: 168 }} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <ProgressCard readings={readings} dateLabel={formatLong(date)} />
+
+          <div className="section-head">
+            <h2 className="section-title">Readings for {formatDate(date)}</h2>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openAdd()}
+              disabled={dayFull}
+              title={dayFull ? 'All four slots are filled for this day' : undefined}
+            >
+              <Plus size={17} /> Add Reading
+            </button>
+          </div>
+
+          <div className="reading-grid">
+            {SLOTS.map((slot) => (
+              <ReadingCard
+                key={slot.key}
+                slot={slot}
+                reading={bySlot[slot.key]}
+                active={editor?.mode === 'edit' ? editor.id === bySlot[slot.key]?.id : editor?.initial.slot === slot.key}
+                onAdd={openAdd}
+                onEdit={openEdit}
+                onDelete={setPendingDelete}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       {editor && (
-        <section className="card panel">
-          <h2>
-            {editor.mode === 'edit'
-              ? `Edit ${slotLabel(editor.initial.slot)} reading`
-              : `Add ${slotLabel(editor.initial.slot)} reading`}
-          </h2>
+        <section className="card form-card" ref={editorRef} aria-labelledby="reading-form-title">
+          <div className="form-card-head">
+            <div>
+              <h2 className="card-title" id="reading-form-title">
+                {editor.mode === 'edit' ? `Update ${slotLabel(editor.initial.slot)} reading` : 'Add a reading'}
+              </h2>
+              <p className="card-subtitle">Whole numbers from 40 to 600 mg/dL. One reading per time slot per day.</p>
+            </div>
+            <button type="button" className="icon-btn" onClick={() => setEditor(null)} aria-label="Close form">
+              <X size={18} />
+            </button>
+          </div>
           <ReadingForm
             key={`${editor.mode}-${editor.id ?? editor.initial.slot}-${editor.initial.date}`}
             mode={editor.mode}
@@ -164,6 +171,22 @@ export default function ReadingsPage() {
           />
         </section>
       )}
-    </>
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete this reading?"
+        confirmLabel="Delete reading"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={cancelDelete}
+      >
+        {pendingDelete && (
+          <p>
+            The <strong>{pendingDelete.slotLabel}</strong> reading of <strong>{pendingDelete.value} mg/dL</strong> on{' '}
+            {formatDate(pendingDelete.date)} will be removed. This cannot be undone.
+          </p>
+        )}
+      </ConfirmDialog>
+    </div>
   );
 }
