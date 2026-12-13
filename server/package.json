@@ -5,6 +5,7 @@
   "description": "Sweety blood glucose tracker - API",
   "main": "src/index.js",
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "test": "jest --runInBand",
