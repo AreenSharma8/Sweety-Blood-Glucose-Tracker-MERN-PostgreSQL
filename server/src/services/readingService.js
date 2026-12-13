@@ -1,4 +1,5 @@
 const prisma = require('../db');
+const { cacheStats, invalidatePatient } = require('../lib/cache');
 const MESSAGES = require('../lib/messages');
 const { badRequest, notFound } = require('../lib/httpError');
 const { SLOT_KEYS, SLOT_LABELS, MAX_READINGS_PER_DAY } = require('../lib/slots');
@@ -118,6 +119,16 @@ async function listPaged(userId, query = {}) {
   return { data: rows.map(toReadingDto), page, limit, total, totalPages: Math.ceil(total / limit) };
 }
 
+/** Drop cached results built from this patient's readings (theirs and their doctors' lists). */
+async function invalidateCache(userId) {
+  if (!cacheStats().enabled) return;
+  const links = await prisma.doctorPatient.findMany({ where: { patientId: userId }, select: { doctorId: true } });
+  await invalidatePatient(
+    userId,
+    links.map((l) => l.doctorId),
+  );
+}
+
 async function create(userId, body) {
   const input = validateReadingInput(body);
   try {
@@ -127,6 +138,7 @@ async function create(userId, body) {
         data: { userId, readingDate: toDbDate(input.date), slot: input.slot, valueMgDl: input.value },
       });
     });
+    await invalidateCache(userId);
     return toReadingDto(row);
   } catch (err) {
     throw mapUniqueViolation(err, input.slot);
@@ -145,6 +157,7 @@ async function update(userId, id, body) {
         data: { readingDate: toDbDate(input.date), slot: input.slot, valueMgDl: input.value },
       });
     });
+    await invalidateCache(userId);
     return toReadingDto(row);
   } catch (err) {
     throw mapUniqueViolation(err, input.slot);
@@ -154,6 +167,7 @@ async function update(userId, id, body) {
 async function remove(userId, id) {
   await findOwned(prisma, userId, id);
   await prisma.reading.delete({ where: { id } });
+  await invalidateCache(userId);
 }
 
 module.exports = { validateReadingInput, assertSlotAvailable, listByDate, listPaged, create, update, remove, toReadingDto };

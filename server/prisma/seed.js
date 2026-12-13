@@ -10,6 +10,7 @@
  */
 const bcrypt = require('bcrypt');
 const prisma = require('../src/db');
+const { connectCache, disconnectCache, invalidatePatient } = require('../src/lib/cache');
 const { BCRYPT_ROUNDS } = require('../src/services/authService');
 const { todayIso, addDays, toDbDate } = require('../src/lib/dates');
 const { SLOT_KEYS } = require('../src/lib/slots');
@@ -98,6 +99,7 @@ function generateReadings(userId, days, seed, profile = PROFILES.steady) {
 }
 
 async function main() {
+  await connectCache(); // only when REDIS_URL is set: drop cached results for the re-seeded accounts
   await prisma.user.deleteMany({ where: { email: { in: RETIRED_DEMO_EMAILS } } });
   const doctor = await upsertUser(DOCTOR, 'DOCTOR');
 
@@ -113,6 +115,7 @@ async function main() {
         create: { doctorId: doctor.id, patientId: user.id },
       }),
     ]);
+    await invalidatePatient(user.id, [doctor.id]);
     console.log(`Patient ${p.email} / ${p.password}: ${readings.length} readings over the last ${p.days} days`);
   }
   console.log(`Doctor  ${DOCTOR.email} / ${DOCTOR.password}: assigned to ${PATIENTS.length} patients`);
@@ -123,4 +126,7 @@ main()
     console.error(err);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await disconnectCache();
+    await prisma.$disconnect();
+  });

@@ -9,7 +9,7 @@ const router = express.Router();
 const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
-  secure: config.isProduction,
+  secure: config.cookieSecure,
   path: '/',
 };
 

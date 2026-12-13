@@ -8,8 +8,10 @@
  * Both accounts must already exist (register them in the app first).
  */
 const prisma = require('../src/db');
+const { connectCache, disconnectCache, invalidateDoctor, invalidateRole } = require('../src/lib/cache');
 
 async function main() {
+  await connectCache(); // only when REDIS_URL is set
   const args = process.argv.slice(2);
   const flags = new Set(args.filter((a) => a.startsWith('--')));
   const [doctorEmail, patientEmail] = args.filter((a) => !a.startsWith('--')).map((e) => e.trim().toLowerCase());
@@ -28,6 +30,7 @@ async function main() {
     if (!flags.has('--promote')) throw new Error(`${doctorEmail} is not a doctor. Add --promote to make it one.`);
     doctor = await prisma.user.update({ where: { id: doctor.id }, data: { role: 'DOCTOR' } });
     await prisma.reading.deleteMany({ where: { userId: doctor.id } }); // doctors do not keep readings
+    await invalidateRole(doctor.id);
     console.log(`${doctorEmail} is now a doctor.`);
   }
 
@@ -39,6 +42,7 @@ async function main() {
     await prisma.doctorPatient.upsert({ where: key, update: {}, create: { doctorId: doctor.id, patientId: patient.id } });
     console.log(`Assigned ${patientEmail} to ${doctorEmail}.`);
   }
+  await invalidateDoctor(doctor.id); // the doctor's cached patient list changed
 }
 
 main()
@@ -46,4 +50,7 @@ main()
     console.error(err.message);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await disconnectCache();
+    await prisma.$disconnect();
+  });
