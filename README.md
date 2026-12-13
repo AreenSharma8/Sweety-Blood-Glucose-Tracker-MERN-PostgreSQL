@@ -27,6 +27,7 @@ and monthly reports with trend charts.
 
 ## Contents
 
+- [Assignment checklist](#assignment-checklist)
 - [Project structure](#project-structure)
 - [Prerequisites](#prerequisites)
 - [Install](#install)
@@ -38,6 +39,29 @@ and monthly reports with trend charts.
 - [API](#api)
 - [Screenshots and recording](#screenshots-and-recording)
 - [Notes](#notes)
+
+## Assignment checklist
+
+How each point in the brief maps to the code and tests.
+
+| Brief | Where | Verified by |
+| ----- | ----- | ----------- |
+| Register with name, email, password; log in | `server/src/routes/auth.js`, `client/src/pages/RegisterPage.jsx`, `LoginPage.jsx` | `server/tests/auth.test.js` |
+| Passwords hashed with bcrypt, never plain text | `server/src/services/authService.js` (cost 10) | `auth.test.js` checks the stored `$2b$10$…` hash |
+| Users only see their own readings | every query scoped to `req.user.id`; other users' IDs → 404 | `readings.test.js` (ownership) |
+| Add, view, edit, delete readings (date, slot, mg/dl) | `server/src/services/readingService.js`, `client/src/pages/ReadingsPage.jsx` | `readings.test.js` |
+| "Please enter a glucose value." | server + form | `readings.test.js`, `ReadingForm.test.jsx` |
+| "Value must be between 40 and 600 mg/dl." (whole numbers) | server + form; DB `CHECK` constraint | `readings.test.js`, `ReadingForm.test.jsx` |
+| "You already have an After lunch reading for this date." | server + DB `UNIQUE(user_id, reading_date, slot)`; shown next to the slot field | `readings.test.js` (all 4 slots), `ReadingForm.test.jsx` |
+| "You can add only 4 readings per day." | server (defensive check) and shown on the Readings page when a day is full | `maxPerDay.test.js`, `ReadingsPage.test.jsx` |
+| "Date cannot be in the future." | server (in `TZ`); the date picker also disables future days | `readings.test.js`, `DatePicker.test.jsx` |
+| Reports: highest, lowest, average (1 decimal), count | `server/src/services/reportService.js` (SQL aggregates) | `reports.test.js` |
+| Daily / Month-to-date / Monthly (previous month) ranges | same; 15 Oct 2026 → 15 Oct, 1–15 Oct, 1–30 Sep | `reports.test.js` (incl. January and leap year) |
+| Friendly empty state | Reports page empty state | `reports.test.js` (`stats: null`) |
+| Daily report lists each reading with its slot | Daily tab "Readings for …" list | `reports.test.js` (slot order) |
+| Bonus: pagination, charts, Docker (PostgreSQL), RTL form tests, doctor role | see [Bonus tasks](#bonus-tasks) | `pagination.test.js`, `doctor.test.js`, client tests |
+| Public repo with regular commits | GitHub, 30+ commits | CI runs both test suites on every push |
+| README, `.env.example`, seed script, screenshots, Notes | this file, [`.env.example`](.env.example), `server/prisma/seed.js`, [screenshots](#screenshots-and-recording), [Notes](#notes) | |
 
 ## Project structure
 
@@ -281,7 +305,7 @@ up rule 2.
 | Daily report ![](docs/screenshots/07-report-daily.jpg) | Weekly report ![](docs/screenshots/08-report-weekly.jpg) |
 | Month-to-date report ![](docs/screenshots/09-report-month-to-date.jpg) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.jpg) |
 | Doctor: patient list ![](docs/screenshots/14-doctor-patients.jpg) | Doctor: a patient's report (read-only) ![](docs/screenshots/15-doctor-patient-report.jpg) |
-| Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
+| Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile (full day shows the 4-per-day message) ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
 
 Screen recording (2–3 min): **_add link here_**
 
@@ -309,9 +333,10 @@ Screen recording (2–3 min): **_add link here_**
   through the API.
 - **Multiple field errors.** Value, date and slot problems are returned together so the form can
   show all of them at once. The duplicate-slot and per-day checks run only after the fields are valid.
-- **"Max 4 per day" can't be reached** while one-reading-per-slot is enforced, because a fifth reading
-  always repeats a slot and fails rule 5 first. It's kept as a defensive check and covered by a unit
-  test with a stubbed transaction.
+- **"Max 4 per day" can't be reached** through the API while one-reading-per-slot is enforced,
+  because a fifth reading always repeats a slot and fails rule 5 first. It's kept as a defensive
+  server check and covered by a unit test with a stubbed transaction. In the UI, a full day shows
+  "You can add only 4 readings per day." and the Add Reading button is disabled.
 - **Reports.** The `date` query parameter defaults to today. "Weekly" is the 7 days ending on the
   selected date. "Monthly" is the whole calendar month before the selected date's month
   (15 Jan → 1–31 Dec of the previous year). Month-to-date, which the brief requires, stays as its own
