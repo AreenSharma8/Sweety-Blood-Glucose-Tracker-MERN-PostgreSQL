@@ -90,6 +90,34 @@ async function listByDate(userId, date) {
   return rows.map(toReadingDto);
 }
 
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+
+/** Positive integer from a query string, or the fallback. */
+function toPositiveInt(raw, fallback) {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : fallback;
+}
+
+/** All of a user's readings, newest first, one page at a time. */
+async function listPaged(userId, query = {}) {
+  const page = toPositiveInt(query.page, 1);
+  const limit = Math.min(toPositiveInt(query.limit, DEFAULT_LIMIT), MAX_LIMIT);
+  const where = { userId };
+
+  const [total, rows] = await Promise.all([
+    prisma.reading.count({ where }),
+    prisma.reading.findMany({
+      where,
+      orderBy: [{ readingDate: 'desc' }, { slot: 'asc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+
+  return { data: rows.map(toReadingDto), page, limit, total, totalPages: Math.ceil(total / limit) };
+}
+
 async function create(userId, body) {
   const input = validateReadingInput(body);
   try {
@@ -128,4 +156,4 @@ async function remove(userId, id) {
   await prisma.reading.delete({ where: { id } });
 }
 
-module.exports = { validateReadingInput, assertSlotAvailable, listByDate, create, update, remove, toReadingDto };
+module.exports = { validateReadingInput, assertSlotAvailable, listByDate, listPaged, create, update, remove, toReadingDto };

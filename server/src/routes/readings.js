@@ -3,9 +3,15 @@ const readingService = require('../services/readingService');
 
 const router = express.Router();
 
+// ?date=YYYY-MM-DD -> that day's readings in slot order: { data }
+// otherwise        -> all readings, newest first, paginated:
+//                     { data, page, limit, total, totalPages } (?page=1&limit=20, limit <= 100)
 router.get('/', async (req, res) => {
-  const data = await readingService.listByDate(req.user.id, req.query.date);
-  res.json({ data });
+  if (req.query.date !== undefined) {
+    const data = await readingService.listByDate(req.user.id, req.query.date);
+    return res.json({ data });
+  }
+  return res.json(await readingService.listPaged(req.user.id, req.query));
 });
 
 router.post('/', async (req, res) => {
