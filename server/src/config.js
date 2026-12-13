@@ -1,5 +1,5 @@
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
 // Tests run against a separate database so they can wipe tables freely.
 if (process.env.NODE_ENV === 'test') {
