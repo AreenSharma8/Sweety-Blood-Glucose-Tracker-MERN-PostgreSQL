@@ -1,6 +1,6 @@
 @import './tokens.css';
 @import './base.css';
-@import './legacy.css';
 @import './auth.css';
 @import './calendar.css';
 @import './dashboard.css';
+@import './reports.css';

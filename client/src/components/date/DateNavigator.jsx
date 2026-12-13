@@ -19,7 +19,7 @@ export default function DateNavigator({
 }) {
   const prev = step(value, -1);
   const next = step(value, 1);
-  const nextDisabled = !next || (max && next > max);
+  const nextDisabled = !next || (max && value >= max); // stepping past max clamps to max
 
   return (
     <div className="date-nav">

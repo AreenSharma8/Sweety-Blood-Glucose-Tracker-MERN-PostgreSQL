@@ -553,3 +553,9 @@
   display: grid;
   gap: 1.25rem;
 }
+
+.page-loading {
+  text-align: center;
+  margin-top: 4rem;
+  color: var(--text-muted);
+}

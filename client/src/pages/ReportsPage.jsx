@@ -1,121 +1,269 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CircleAlert, RotateCw } from 'lucide-react';
+import PageHeader from '../components/layout/PageHeader';
+import DateNavigator from '../components/date/DateNavigator';
+import ReportTabs from '../components/reports/ReportTabs';
+import StatCards from '../components/reports/StatCards';
+import TrendChart from '../components/reports/TrendChart';
+import DistributionBars from '../components/reports/DistributionBars';
+import ReadingHistory from '../components/reports/ReadingHistory';
+import InsightsList from '../components/reports/InsightsList';
+import DayTable from '../components/reports/DayTable';
+import EmptyState from '../components/ui/EmptyState';
 import { api } from '../lib/api';
-import { formatDate, formatRange, todayIso } from '../lib/dates';
+import { SLOTS } from '../lib/slots';
+import { periodByKey } from '../lib/reportPeriods';
+import {
+  eachDay,
+  formatDate,
+  formatDayMonth,
+  formatLong,
+  formatMonthYear,
+  formatRange,
+  formatTime,
+  formatWeekday,
+  parseIso,
+  todayIso,
+} from '../lib/dates';
 
-const TABS = [
-  { key: 'daily', label: 'Daily', empty: 'No readings on this day.' },
-  { key: 'month-to-date', label: 'Month-to-date', empty: 'No readings so far this month.' },
-  { key: 'monthly', label: 'Monthly', empty: 'No readings in the previous month.' },
-];
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function StatCard({ label, value, unit }) {
-  return (
-    <div className="card">
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">
-        {value}
-        {unit && <small>{unit}</small>}
-      </div>
-    </div>
-  );
+/* ---------- chart data (all from the API response; nothing synthesised) ---------- */
+
+function dailySeries(report) {
+  const bySlot = Object.fromEntries(report.readings.map((r) => [r.slot, r]));
+  return SLOTS.map((s) => ({ x: s.label, y: bySlot[s.key]?.value ?? null, reading: bySlot[s.key] }));
 }
+
+function daySeries(report) {
+  const byDate = Object.fromEntries(report.days.map((d) => [d.date, d]));
+  return eachDay(report.range.from, report.range.to).map((date) => ({
+    x: date,
+    y: byDate[date]?.average ?? null,
+    day: byDate[date],
+    date,
+  }));
+}
+
+const monthTicks = (series) =>
+  series.filter(({ x }, i) => [1, 5, 10, 15, 20, 25].includes(parseIso(x).d) || i === series.length - 1).map((d) => d.x);
+
+const dailyTooltip = ({ reading }) => (
+  <>
+    <strong>{reading.slotLabel}</strong>
+    <span className="tt-value">{reading.value} mg/dL</span>
+    <span className="tt-meta">Logged {formatTime(reading.createdAt)}</span>
+  </>
+);
+
+const dayTooltip = ({ date, day }) => (
+  <>
+    <strong>{formatLong(date)}</strong>
+    <span className="tt-value">Average {day.average.toFixed(1)} mg/dL</span>
+    <span className="tt-meta">
+      {plural(day.count, 'reading')} · range {day.lowest}–{day.highest}
+    </span>
+  </>
+);
+
+/* ---------- page ---------- */
 
 export default function ReportsPage() {
   const today = todayIso();
   const [tab, setTab] = useState('daily');
   const [date, setDate] = useState(today);
   const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const cache = useRef(new Map()); // `${tab}|${date}` -> report, for instant tab switching
+  const latest = useRef(''); // ignore responses for a period the user has already left
+
+  const load = useCallback(async (type, forDate) => {
+    const key = `${type}|${forDate}`;
+    latest.current = key;
+    if (cache.current.has(key)) {
+      setReport(cache.current.get(key));
+      setError('');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const data = await api.get(`/reports/${type}?date=${forDate}`);
+      cache.current.set(key, data);
+      if (latest.current === key) setReport(data);
+    } catch (err) {
+      if (latest.current === key) setError(err.message);
+    } finally {
+      if (latest.current === key) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!date) return;
-    let cancelled = false;
-    setError('');
-    api
-      .get(`/reports/${tab}?date=${date}`)
-      .then((data) => !cancelled && setReport(data))
-      .catch((err) => !cancelled && setError(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, date]);
+    load(tab, date);
+  }, [tab, date, load]);
 
-  const current = TABS.find((t) => t.key === tab);
-  const stats = report?.type === tab ? report.stats : null;
-  const showReport = report && report.type === tab;
+  const period = periodByKey(tab);
+  const shown = report && report.type === tab ? report : null;
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Reports</h1>
-          <p className="muted">Highest, lowest and average readings for a day or a month.</p>
-        </div>
-        <label className="date-picker">
-          Selected date
-          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
-        </label>
-      </div>
+    <div className="page">
+      <PageHeader title="Reports" subtitle="Analyse your glucose trends and patterns.">
+        <DateNavigator
+          value={date}
+          onChange={setDate}
+          max={today}
+          label={period.triggerLabel(date)}
+          step={period.step}
+          periodName={period.periodName}
+          showToday
+          today={today}
+        />
+      </PageHeader>
 
-      <div className="tabs" role="tablist" aria-label="Report type">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="report-toolbar">
+        <ReportTabs value={tab} onChange={setTab} />
+        {shown && (
+          <p className="report-range">
+            <strong>{tab === 'monthly' ? formatMonthYear(shown.range.from) : formatRange(shown.range)}</strong>
+            <span className="muted"> · {period.describe()}</span>
+          </p>
+        )}
       </div>
 
       {error && (
-        <p className="alert" role="alert" style={{ marginTop: '1rem' }}>
-          {error}
-        </p>
+        <div className="alert" role="alert">
+          <CircleAlert size={16} />
+          <span style={{ flex: 1 }}>Could not load the report: {error}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => load(tab, date)}>
+            <RotateCw size={14} /> Retry
+          </button>
+        </div>
       )}
 
-      {showReport && (
-        <>
-          <p className="report-range">{formatRange(report.range)}</p>
-
-          {stats ? (
-            <>
-              <div className="stat-grid">
-                <StatCard label="Highest" value={stats.highest} unit="mg/dl" />
-                <StatCard label="Lowest" value={stats.lowest} unit="mg/dl" />
-                <StatCard label="Average" value={stats.average.toFixed(1)} unit="mg/dl" />
-                <StatCard label="Readings" value={stats.count} />
+      <div id="report-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={loading}>
+        {!shown && loading && <ReportSkeleton />}
+        {shown && (
+          <div className={`report-body${loading ? ' is-refreshing' : ''}`}>
+            {shown.stats ? (
+              <ReportContent report={shown} tab={tab} />
+            ) : (
+              <div className="card">
+                <EmptyState
+                  title={period.empty}
+                  action={
+                    <Link to="/" className="btn btn-primary btn-sm" style={{ marginTop: '0.75rem' }}>
+                      Go to Readings
+                    </Link>
+                  }
+                >
+                  Your report for {tab === 'monthly' ? formatMonthYear(shown.range.from) : formatRange(shown.range)} will
+                  appear here once readings are recorded.
+                </EmptyState>
               </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
-              {tab === 'daily' && (
-                <section className="card">
-                  <h2 style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>Readings on {formatDate(report.range.from)}</h2>
-                  <ul className="reading-list">
-                    {report.readings.map((r) => (
-                      <li key={r.id}>
-                        <span>{r.slotLabel}</span>
-                        <strong>{r.value} mg/dl</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
-          ) : (
-            <div className="card empty-state">
-              <div className="emoji" aria-hidden="true">
-                🩸
-              </div>
-              <h3>{current.empty}</h3>
-              <p>Add a reading on the Readings page and your report will appear here.</p>
-            </div>
-          )}
-        </>
-      )}
+function ReportContent({ report, tab }) {
+  if (tab === 'daily') {
+    return (
+      <>
+        <StatCards stats={report.stats} possible={4} />
+        <div className="report-grid">
+          <section className="card chart-card">
+            <h2 className="card-title">Daily trend</h2>
+            <p className="card-subtitle">Each reading across the four time slots</p>
+            <TrendChart
+              data={dailySeries(report)}
+              renderTooltip={dailyTooltip}
+              ariaLabel={`Line chart of ${report.stats.count} readings on ${formatDate(report.range.from)}`}
+            />
+          </section>
+          <section className="card">
+            <h2 className="card-title">Readings for {formatDate(report.range.from)}</h2>
+            <p className="card-subtitle">{plural(report.stats.count, 'reading')} recorded</p>
+            <ReadingHistory readings={report.readings} />
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  const series = daySeries(report);
+  const isWeek = tab === 'weekly';
+  const chart = (
+    <section className="card chart-card">
+      <h2 className="card-title">
+        {isWeek ? 'Weekly average trend' : tab === 'monthly' ? 'Monthly trend' : 'Month-to-date trend'}
+      </h2>
+      <p className="card-subtitle">Average glucose per day; days without readings are skipped</p>
+      <TrendChart
+        data={series}
+        xTicks={isWeek ? undefined : monthTicks(series)}
+        xTickFormatter={(d) => (isWeek ? `${formatWeekday(d)} ${parseIso(d).d}` : formatDayMonth(d))}
+        renderTooltip={dayTooltip}
+        ariaLabel={`Line chart of daily average glucose from ${formatRange(report.range)}`}
+      />
+      <DayTable days={report.days} />
+    </section>
+  );
+
+  const averageLabel = isWeek ? 'Weekly average' : tab === 'monthly' ? 'Monthly average' : 'Month-to-date average';
+  const summaryTitle = isWeek ? 'Weekly summary' : tab === 'monthly' ? 'Monthly insights' : 'Month-to-date summary';
+
+  if (tab === 'monthly') {
+    return (
+      <>
+        <StatCards stats={report.stats} />
+        <div className="report-grid">
+          {chart}
+          <section className="card">
+            <h2 className="card-title">Reading distribution</h2>
+            <p className="card-subtitle">How {plural(report.stats.count, 'reading')} spread across value ranges</p>
+            <DistributionBars bands={report.distribution} total={report.stats.count} />
+          </section>
+        </div>
+        <section className="card">
+          <h2 className="card-title">{summaryTitle}</h2>
+          <InsightsList report={report} averageLabel={averageLabel} layout="tiles" />
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <StatCards stats={report.stats} possible={isWeek ? 28 : undefined} />
+      <div className="report-grid">
+        {chart}
+        <section className="card">
+          <h2 className="card-title">{summaryTitle}</h2>
+          <InsightsList report={report} averageLabel={averageLabel} />
+        </section>
+      </div>
     </>
+  );
+}
+
+function ReportSkeleton() {
+  return (
+    <div className="report-body" aria-label="Loading report">
+      <div className="stat-grid">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="skeleton" style={{ height: 96 }} />
+        ))}
+      </div>
+      <div className="report-grid">
+        <div className="skeleton" style={{ height: 340 }} />
+        <div className="skeleton" style={{ height: 340 }} />
+      </div>
+    </div>
   );
 }
