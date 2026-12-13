@@ -117,7 +117,8 @@ async function buildReport(userId, type, date = todayIso()) {
     range,
     count,
     stats,
-    readings,
+    // the per-reading list is only shown for a single day; longer ranges use `days`
+    ...(type === 'daily' ? { readings } : {}),
     days,
     insights: {
       ...extremes(readings),
@@ -259,4 +260,14 @@ async function buildLogbook(userId, month = todayIso().slice(0, 7)) {
   };
 }
 
-module.exports = { buildReport, buildSummary, buildLogbook, RANGES, BANDS, SUMMARY_PERIODS };
+/**
+ * Cache field for a report: the monthly report depends only on the month it covers,
+ * so every date in the following month shares one entry. Null for an invalid date
+ * (the request then goes straight to buildReport, which returns the 400).
+ */
+function reportCacheField(type, date) {
+  if (!isValidIsoDate(date)) return null;
+  return type === 'monthly' ? `report:monthly:${RANGES.monthly(date).from.slice(0, 7)}` : `report:${type}:${date}`;
+}
+
+module.exports = { buildReport, buildSummary, buildLogbook, reportCacheField, RANGES, BANDS, SUMMARY_PERIODS };

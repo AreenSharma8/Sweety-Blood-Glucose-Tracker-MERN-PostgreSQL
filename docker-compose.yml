@@ -34,7 +34,8 @@ services:
     container_name: sweety-redis
     restart: unless-stopped
     # cache only: no persistence, bounded memory, evict least-recently-used keys
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    mem_limit: 640m
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     ports:
       - "6379:6379"
     healthcheck:
@@ -76,6 +77,10 @@ services:
       # served over plain http://localhost here; set to true behind HTTPS
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CLIENT_ORIGIN: http://localhost:8080
+      # worker processes (the API is CPU-bound); each gets a 384 MB heap, all within mem_limit
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      NODE_OPTIONS: --max-old-space-size=384
+    mem_limit: 1536m
     depends_on:
       migrate:
         condition: service_completed_successfully

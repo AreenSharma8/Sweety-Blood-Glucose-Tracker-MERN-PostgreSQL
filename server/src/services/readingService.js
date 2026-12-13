@@ -1,5 +1,5 @@
 const prisma = require('../db');
-const { cacheStats, invalidatePatient } = require('../lib/cache');
+const { cacheStats, invalidatePatient, patientDoctorsCached } = require('../lib/cache');
 const MESSAGES = require('../lib/messages');
 const { badRequest, notFound } = require('../lib/httpError');
 const { SLOT_KEYS, SLOT_LABELS, MAX_READINGS_PER_DAY } = require('../lib/slots');
@@ -122,11 +122,10 @@ async function listPaged(userId, query = {}) {
 /** Drop cached results built from this patient's readings (theirs and their doctors' lists). */
 async function invalidateCache(userId) {
   if (!cacheStats().enabled) return;
-  const links = await prisma.doctorPatient.findMany({ where: { patientId: userId }, select: { doctorId: true } });
-  await invalidatePatient(
-    userId,
-    links.map((l) => l.doctorId),
+  const doctorIds = await patientDoctorsCached(userId, async () =>
+    (await prisma.doctorPatient.findMany({ where: { patientId: userId }, select: { doctorId: true } })).map((l) => l.doctorId),
   );
+  await invalidatePatient(userId, doctorIds);
 }
 
 async function create(userId, body) {

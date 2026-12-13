@@ -32,11 +32,14 @@ describe('daily report', () => {
 });
 
 describe('empty report', () => {
-  test('returns count 0, stats null and no readings', async () => {
+  test('returns count 0 and stats null; only the daily report carries the per-reading list', async () => {
     const { agent } = await loggedInAgent();
     const res = await agent.get('/api/reports/month-to-date?date=2026-10-15');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ range: { from: '2026-10-01', to: '2026-10-15' }, count: 0, stats: null, readings: [] });
+    expect(res.body).toMatchObject({ range: { from: '2026-10-01', to: '2026-10-15' }, count: 0, stats: null, days: [] });
+    expect(res.body).not.toHaveProperty('readings');
+    const daily = await agent.get('/api/reports/daily?date=2026-10-15');
+    expect(daily.body.readings).toEqual([]);
   });
 });
 

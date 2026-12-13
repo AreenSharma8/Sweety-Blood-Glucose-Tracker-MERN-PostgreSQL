@@ -8,7 +8,7 @@
  * Both accounts must already exist (register them in the app first).
  */
 const prisma = require('../src/db');
-const { connectCache, disconnectCache, invalidateDoctor, invalidateRole } = require('../src/lib/cache');
+const { connectCache, disconnectCache, invalidateAssignment, invalidateRole } = require('../src/lib/cache');
 
 async function main() {
   await connectCache(); // only when REDIS_URL is set
@@ -42,7 +42,7 @@ async function main() {
     await prisma.doctorPatient.upsert({ where: key, update: {}, create: { doctorId: doctor.id, patientId: patient.id } });
     console.log(`Assigned ${patientEmail} to ${doctorEmail}.`);
   }
-  await invalidateDoctor(doctor.id); // the doctor's cached patient list changed
+  await invalidateAssignment(doctor.id, patient.id); // cached patient list and doctor ids changed
 }
 
 main()

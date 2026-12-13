@@ -82,6 +82,28 @@ describe('report cache', () => {
     expect(res.status).toBe(404);
   });
 
+  test('every date in a month shares one cached monthly report (it covers the previous month)', async () => {
+    const { agent } = await loggedInAgent();
+    await agent.post('/api/readings').send({ value: 120, date: '2026-09-10', slot: 'FASTING' });
+
+    const a = await agent.get('/api/reports/monthly?date=2026-10-03');
+    const b = await agent.get('/api/reports/monthly?date=2026-10-28');
+    expect(a.headers['x-cache']).toBe('MISS');
+    expect(b.headers['x-cache']).toBe('HIT');
+    expect(b.body).toEqual(a.body);
+    expect(b.body.range).toEqual({ from: '2026-09-01', to: '2026-09-30' });
+    // other report types still depend on the exact date
+    await agent.get('/api/reports/month-to-date?date=2026-10-03');
+    expect((await agent.get('/api/reports/month-to-date?date=2026-10-28')).headers['x-cache']).toBe('MISS');
+  });
+
+  test('an invalid date is not cached and still returns the 400', async () => {
+    const { agent } = await loggedInAgent();
+    const res = await agent.get('/api/reports/monthly?date=2026-02-30');
+    expect(res.status).toBe(400);
+    expect(res.headers['x-cache']).toBeUndefined();
+  });
+
   test('without a cache store responses are marked BYPASS and still correct', async () => {
     cache.useStore(null);
     const { agent } = await loggedInAgent();

@@ -16,6 +16,7 @@ function createApp() {
   const app = express();
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
+  app.set('etag', false); // JSON API: hashing every body costs CPU and nothing here uses conditional GETs
 
   app.use(cors({ origin: config.clientOrigin, credentials: true }));
   app.use(express.json());

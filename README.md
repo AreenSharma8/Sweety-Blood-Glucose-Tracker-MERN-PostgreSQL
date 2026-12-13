@@ -152,7 +152,8 @@ docker compose up -d --build
 
 Then open **http://localhost:8080**. nginx serves the React build and proxies `/api` to the API.
 The API image runs production dependencies only, as a non-root user, with a health check on
-`/api/ready` and graceful shutdown. Migrations run once in a separate `migrate` job before the
+`/api/ready` and graceful shutdown. It runs `WEB_CONCURRENCY` worker processes (2 by default)
+with a 384 MB heap each, inside a 1.5 GB container limit; Redis is capped at 512 MB (640 MB container). Migrations run once in a separate `migrate` job before the
 API starts.
 
 **Backing services only** (for `npm run dev` on your machine):
@@ -269,6 +270,7 @@ All variables are listed in [`.env.example`](.env.example). The server reads `se
 | `CACHE_TTL_SECONDS` | Longest time a cached report lives (default 300)                        |
 | `COOKIE_SECURE`     | Override the Secure cookie flag (e.g. `false` for plain http)            |
 | `TRUST_PROXY`       | Number of reverse proxies in front of the API (1 behind nginx)          |
+| `WEB_CONCURRENCY`   | Number of API worker processes (default 1; Docker uses 2)               |
 
 ## API
 
@@ -299,7 +301,7 @@ All endpoints except register/login/logout need the session cookie. Readings and
 
 `slot` is one of `FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
 A Reading is `{ id, date, slot, slotLabel, value, createdAt, updatedAt }`.
-A Report is `{ type, range: { from, to }, count, stats: { count, highest, lowest, average } | null, readings, days, insights, distribution }`:
+A Report is `{ type, range: { from, to }, count, stats: { count, highest, lowest, average } | null, days, insights, distribution }`, and the daily report also has `readings` (each reading with its slot):
 
 - `days`: one row per day with readings, `{ date, count, highest, lowest, average }`, from a SQL `GROUP BY reading_date`.
 - `insights`: `{ highestReading, lowestReading, daysWithReadings, daysInRange }`. The highest/lowest reading includes its date and slot.
@@ -412,7 +414,8 @@ Done:
 6. **Redis caching**: a read-through cache for report-style responses. Each patient's results live in
    one Redis hash, which is deleted whenever that patient's readings change; the patient lists of
    their doctors are cleared at the same time. Patient and doctor views share entries, and
-   authorization is never cached. Without Redis the app falls back to PostgreSQL. Responses carry
+   authorization is never cached. Cached values are the exact JSON sent to the client (no re-encoding),
+   and monthly reports are keyed by the month they cover, so every date in a month shares one entry. Without Redis the app falls back to PostgreSQL. Responses carry
    `X-Cache: HIT | MISS | BYPASS`, and `/api/health` reports the counters.
 
 Not attempted: BullMQ reminder job.
@@ -431,8 +434,9 @@ BENCH_DATABASE_URL=… BENCH_PGDATA=<postgres data dir> npm run bench -- --label
 
 ### What I'd improve with more time
 
-- Cache keys normalised by period (e.g. a monthly report keyed by month, not by day), larger Redis
-  memory and serving cached JSON without re-parsing. The benchmark showed these are the next wins.
+- Clear only the cache entries a write affects (its date and month) instead of the patient's whole
+  cache, so write-heavy traffic keeps a higher hit rate.
+- Benchmark from a separate machine with one worker per core.
 - Add a refresh-token flow (short-lived access token + rotating refresh token) and CSRF tokens for
   non-GET requests.
 - Rate-limit login and registration.

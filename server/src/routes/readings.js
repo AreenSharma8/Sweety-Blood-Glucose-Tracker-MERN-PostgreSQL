@@ -1,6 +1,6 @@
 const express = require('express');
 const readingService = require('../services/readingService');
-const { sendPatient } = require('./cached');
+const { respondPatient } = require('./cached');
 
 const router = express.Router();
 
@@ -10,12 +10,11 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   const { date, page = '', limit = '' } = req.query;
   if (date !== undefined) {
-    const data = await sendPatient(res, req.user.id, `readings:${date}`, () => readingService.listByDate(req.user.id, date));
-    return res.json({ data });
+    return respondPatient(res, req.user.id, `readings:${date}`, async () => ({
+      data: await readingService.listByDate(req.user.id, date),
+    }));
   }
-  return res.json(
-    await sendPatient(res, req.user.id, `page:${page}:${limit}`, () => readingService.listPaged(req.user.id, req.query)),
-  );
+  return respondPatient(res, req.user.id, `page:${page}:${limit}`, () => readingService.listPaged(req.user.id, req.query));
 });
 
 router.post('/', async (req, res) => {

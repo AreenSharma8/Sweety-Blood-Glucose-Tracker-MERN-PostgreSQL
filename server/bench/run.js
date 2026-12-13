@@ -22,6 +22,8 @@ const OUT = args.out || path.join(__dirname, 'results', `${LABEL}.json`);
 const REDIS_URL = args['redis-url'] || '';
 const REDIS_CONTAINER = args['redis-container'] || '';
 const QUICK = Boolean(args.quick);
+const WORKERS = Number(args.workers) || 1;
+const HEAP_MB = Number(args.heap) || 0; // --heap 384 sets --max-old-space-size per process
 const BENCH_DB = process.env.BENCH_DATABASE_URL;
 const PGDATA = process.env.BENCH_PGDATA;
 if (!BENCH_DB || !/bench/i.test(new URL(BENCH_DB).pathname)) throw new Error('Set BENCH_DATABASE_URL (database name must contain "bench")');
@@ -52,6 +54,8 @@ async function startServer() {
       JWT_SECRET: SECRET,
       REDIS_URL,
       TZ: 'Asia/Kolkata',
+      WEB_CONCURRENCY: String(WORKERS),
+      NODE_OPTIONS: HEAP_MB ? `--max-old-space-size=${HEAP_MB}` : '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -81,7 +85,8 @@ function startSampler(nodePid) {
     while ($true) {
       Start-Sleep -Milliseconds 1000
       $kids = @((Get-CimInstance Win32_Process -Filter "ParentProcessId=${postmaster}").ProcessId)
-      $ids = @(${nodePid}, ${postmaster}) + $kids
+      $workers = @((Get-CimInstance Win32_Process -Filter "ParentProcessId=${nodePid}").ProcessId)
+      $ids = @(${nodePid}, ${postmaster}) + $kids + $workers
       $procs = Get-Process -Id $ids -ErrorAction SilentlyContinue
       $now = [DateTime]::UtcNow
       $dt = ($now - $last).TotalSeconds
@@ -93,7 +98,7 @@ function startSampler(nodePid) {
         $cur[$p.Id] = $cpu
         $delta = 0.0
         if ($prev.ContainsKey($p.Id)) { $delta = [Math]::Max(0, $cpu - $prev[$p.Id]) }
-        if ($p.Id -eq ${nodePid}) { $node += $delta; $nodeWs = $p.WorkingSet64 } else { $pg += $delta; $pgWs += $p.WorkingSet64 }
+        if ($p.Id -eq ${nodePid} -or $workers -contains $p.Id) { $node += $delta; $nodeWs += $p.WorkingSet64 } else { $pg += $delta; $pgWs += $p.WorkingSet64 }
       }
       $prev = $cur
       Write-Output ("{0}|{1}|{2}|{3}|{4}" -f $now.ToString('o'), ($node / $dt), ($pg / $dt), $nodeWs, $pgWs)
@@ -225,7 +230,15 @@ function scenarios(f) {
   };
 }
 
+/** Runs autocannon; also counts X-Cache response headers (works across API workers). */
 function fire(make, connections, duration) {
+  const xcache = { HIT: 0, MISS: 0, BYPASS: 0 };
+  const countCache = (client) =>
+    client.on('headers', ({ headers }) => {
+      for (let i = 0; i < headers.length; i += 2) {
+        if (String(headers[i]).toLowerCase() === 'x-cache') xcache[String(headers[i + 1])] += 1;
+      }
+    });
   return new Promise((resolve, reject) => {
     autocannon(
       {
@@ -233,9 +246,10 @@ function fire(make, connections, duration) {
         connections,
         duration,
         timeout: 10,
+        setupClient: countCache,
         requests: [{ setupRequest: (req) => ({ ...req, ...make() }) }],
       },
-      (err, res) => (err ? reject(err) : resolve(res)),
+      (err, res) => (err ? reject(err) : resolve({ ...res, xcache })),
     );
   });
 }
@@ -272,11 +286,10 @@ async function measure(name, make, connections, duration, sampler) {
   const cacheAfter = await appCache();
   const redisAfter = redisInfo();
   const out = { name, ...summarise(res), resources: sampler.window(from, to) };
-  if (cacheBefore && cacheAfter) {
-    const hits = cacheAfter.hits - cacheBefore.hits;
-    const misses = cacheAfter.misses - cacheBefore.misses;
-    out.cache = { hits, misses, hitRate: hits + misses ? +((hits / (hits + misses)) * 100).toFixed(1) : null };
-  }
+  // hit rate from the responses themselves (correct with several workers)
+  const { HIT: hits, MISS: misses } = res.xcache;
+  if (hits + misses > 0) out.cache = { hits, misses, hitRate: +((hits / (hits + misses)) * 100).toFixed(1) };
+  else if (cacheBefore?.enabled && cacheAfter) out.cache = { hits: 0, misses: 0, hitRate: null };
   if (redisBefore && redisAfter) out.redis = { usedMemoryMB: +(redisAfter.usedMemory / 1048576).toFixed(1) };
   console.log(
     `${name.padEnd(18)} c=${String(connections).padStart(3)} rps=${String(out.rps).padStart(6)} p50=${out.p50} p99=${out.p99} err=${out.errorRate}%` +
@@ -304,6 +317,8 @@ async function measure(name, make, connections, duration, sampler) {
     machine: { cpus: LOGICAL_CPUS, cpu: require('os').cpus()[0].model, ramGB: +(require('os').totalmem() / 2 ** 30).toFixed(1), node: process.version },
     dataset: fixtures.counts,
     redis: Boolean(REDIS_URL),
+    workers: WORKERS,
+    heapMB: HEAP_MB || null,
     latency: [],
     load: [],
     stress: {},

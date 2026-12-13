@@ -1,13 +1,14 @@
 const { patientCached, doctorCached, cacheStats } = require('../lib/cache');
 
-/** Send a cached-or-computed result with an X-Cache header (HIT, MISS or BYPASS). */
-async function send(res, lookup) {
-  const { value, hit } = await lookup;
+/** Write a cached-or-computed JSON body straight to the response, with X-Cache (HIT, MISS or BYPASS). */
+async function respond(res, lookup) {
+  const { raw, hit } = await lookup;
   res.set('X-Cache', hit ? 'HIT' : cacheStats().enabled ? 'MISS' : 'BYPASS');
-  return value;
+  res.type('application/json').send(raw);
 }
 
-const sendPatient = (res, patientId, field, compute) => send(res, patientCached(patientId, field, compute));
-const sendDoctor = (res, doctorId, field, compute) => send(res, doctorCached(doctorId, field, compute));
+/** `compute` returns the whole response body; it runs only on a cache miss. */
+const respondPatient = (res, patientId, field, compute) => respond(res, patientCached(patientId, field, compute));
+const respondDoctor = (res, doctorId, field, compute) => respond(res, doctorCached(doctorId, field, compute));
 
-module.exports = { sendPatient, sendDoctor };
+module.exports = { respondPatient, respondDoctor };

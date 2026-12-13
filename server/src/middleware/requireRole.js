@@ -10,7 +10,7 @@ const { forbidden, unauthorized } = require('../lib/httpError');
  */
 function requireRole(role) {
   return async (req, res, next) => {
-    const { value: userRole } = await roleCached(req.user.id, async () => {
+    const userRole = await roleCached(req.user.id, async () => {
       const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { role: true } });
       return user?.role ?? null;
     });

@@ -7,6 +7,10 @@
  *                              logbook:<month>, card:<doctorId>:<date>, page:<page>:<limit>)
  *   doc:<doctorId>     hash   the doctor's patient list (field list:<date>)
  *   role:<userId>      string the user's role
+ *   pd:<patientId>     string JSON list of the patient's doctor ids (used when invalidating)
+ *
+ * Values are stored as the exact JSON text sent to the client, so a hit is written
+ * to the response as-is (no parse / re-encode), and a miss is encoded only once.
  *
  * A reading change for a patient deletes u:<patientId> and doc:<id> of each of their
  * doctors: one round trip, no key scans. It is repeated ~1 s later to catch a request
@@ -126,22 +130,23 @@ const enabled = () => Boolean(store && store.ready);
 
 /* ---------- read-through helpers ---------- */
 
+/** Returns { raw, hit }: raw is the JSON text of the result. */
 async function readThrough(read, write, compute) {
   if (enabled()) {
     try {
       const raw = await read();
       if (raw != null) {
         stats.hits += 1;
-        return { value: JSON.parse(raw), hit: true };
+        return { raw, hit: true };
       }
       stats.misses += 1;
     } catch {
       stats.errors += 1;
     }
   }
-  const value = await compute();
-  if (enabled()) write(JSON.stringify(value)).catch(() => (stats.errors += 1));
-  return { value, hit: false };
+  const raw = JSON.stringify(await compute());
+  if (enabled()) write(raw).catch(() => (stats.errors += 1));
+  return { raw, hit: false };
 }
 
 /** Cache a result that depends only on one patient's readings. */
@@ -160,12 +165,26 @@ const doctorCached = (doctorId, field, compute) =>
     compute,
   );
 
-/** Cache a user's role for a short time (roles change rarely, and the CLI invalidates them). */
+const parsed = async (lookup) => JSON.parse((await lookup).raw);
+
+/** A user's role, cached for 60 s (roles change rarely, and the CLI invalidates them). */
 const roleCached = (userId, compute) =>
-  readThrough(
-    () => store.get(`${PREFIX}role:${userId}`),
-    (v) => store.set(`${PREFIX}role:${userId}`, v, 60),
-    compute,
+  parsed(
+    readThrough(
+      () => store.get(`${PREFIX}role:${userId}`),
+      (v) => store.set(`${PREFIX}role:${userId}`, v, 60),
+      compute,
+    ),
+  );
+
+/** The ids of a patient's doctors (needed on every write to clear their lists). */
+const patientDoctorsCached = (patientId, compute) =>
+  parsed(
+    readThrough(
+      () => store.get(`${PREFIX}pd:${patientId}`),
+      (v) => store.set(`${PREFIX}pd:${patientId}`, v, config.cacheTtlSeconds),
+      compute,
+    ),
   );
 
 /* ---------- invalidation ---------- */
@@ -189,7 +208,8 @@ async function invalidatePatient(patientId, doctorIds = []) {
   setTimeout(() => deleteKeys(keys), 1000).unref?.();
 }
 
-const invalidateDoctor = (doctorId) => deleteKeys([`doc:${doctorId}`]);
+/** After an assignment change: the doctor's list and the patient's doctor ids. */
+const invalidateAssignment = (doctorId, patientId) => deleteKeys([`doc:${doctorId}`, `pd:${patientId}`]);
 const invalidateRole = (userId) => deleteKeys([`role:${userId}`]);
 
 const cacheStats = () => ({ enabled: enabled(), ...stats });
@@ -202,8 +222,9 @@ module.exports = {
   patientCached,
   doctorCached,
   roleCached,
+  patientDoctorsCached,
   invalidatePatient,
-  invalidateDoctor,
+  invalidateAssignment,
   invalidateRole,
   cacheStats,
 };

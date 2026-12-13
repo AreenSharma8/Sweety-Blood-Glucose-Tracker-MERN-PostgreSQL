@@ -16,6 +16,8 @@ CMD ["sh", "-c", "npx prisma migrate deploy && if [ \"$SEED\" = \"true\" ]; then
 # ---- runtime: production dependencies only, non-root ----
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
+# per-process heap cap (compose may override); WEB_CONCURRENCY sets the number of workers
+ENV NODE_OPTIONS=--max-old-space-size=384 WEB_CONCURRENCY=1
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -1,14 +1,16 @@
 const express = require('express');
-const { buildReport, RANGES } = require('../services/reportService');
+const { buildReport, reportCacheField, RANGES } = require('../services/reportService');
 const { todayIso } = require('../lib/dates');
-const { sendPatient } = require('./cached');
+const { respondPatient } = require('./cached');
 
 const router = express.Router();
 
 for (const type of Object.keys(RANGES)) {
   router.get(`/${type}`, async (req, res) => {
     const date = req.query.date || todayIso();
-    res.json(await sendPatient(res, req.user.id, `report:${type}:${date}`, () => buildReport(req.user.id, type, date)));
+    const field = reportCacheField(type, date);
+    if (!field) return res.json(await buildReport(req.user.id, type, date)); // invalid date -> 400
+    return respondPatient(res, req.user.id, field, () => buildReport(req.user.id, type, date));
   });
 }
 
