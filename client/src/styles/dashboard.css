@@ -17,6 +17,12 @@
   gap: 1.25rem;
 }
 
+/* a page embedded in another page (e.g. Reports inside a doctor's patient view) fills it */
+.page .page {
+  max-width: none;
+  margin: 0;
+}
+
 /* ---------- sidebar ---------- */
 .sidebar {
   position: sticky;
@@ -698,4 +704,173 @@
   color: var(--slot-dinner-fg);
   font-size: var(--fs-xs);
   font-weight: 700;
+}
+
+.patient-meta-wide {
+  grid-column: 1 / -1;
+}
+
+.patient-meta .muted {
+  font-weight: 500;
+  font-size: var(--fs-xs);
+}
+
+.change-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.change-note svg {
+  color: var(--primary);
+}
+
+/* ---------- doctor: patient sub-navigation ---------- */
+.page-header-text {
+  min-width: 0;
+}
+
+.patient-views {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.patient-view-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.95rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--t-fast), border-color var(--t-fast);
+}
+
+.patient-view-link:hover {
+  color: var(--primary);
+}
+
+.patient-view-link.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.overview,
+.logbook {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* ---------- doctor: overview ---------- */
+.slot-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.consistency {
+  margin: 1rem 0 0.25rem;
+}
+
+.consistency-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.consistency-figure strong {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.consistency-figure .muted {
+  font-size: var(--fs-sm);
+}
+
+.consistency-bar {
+  max-width: none;
+}
+
+/* ---------- doctor: logbook ---------- */
+.month-label {
+  min-width: 9.5rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.logbook-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* the whole month is shown; the page scrolls, not the table (it still scrolls sideways on phones) */
+.table-wrap.logbook-wrap {
+  margin: 0;
+  max-height: none;
+  overflow-y: visible;
+}
+
+.logbook-table th,
+.logbook-table td {
+  text-align: center;
+  padding: 0.55rem 0.75rem;
+}
+
+
+.logbook-table tbody th,
+.logbook-table tfoot th {
+  text-align: left;
+}
+
+.logbook-date {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+
+.logbook-date small {
+  font-weight: 500;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.logbook-table tbody tr:nth-child(even) {
+  background: #fcfbfd;
+}
+
+.logbook-table tbody tr.is-empty td {
+  color: var(--text-faint);
+}
+
+.logbook-avg {
+  font-weight: 700;
+  background: var(--pink-50);
+}
+
+.logbook-table thead th {
+  position: static;
+}
+
+.logbook-table tfoot th,
+.logbook-table tfoot td {
+  background: var(--pink-100);
+  font-weight: 700;
+}
+
+.logbook-table tfoot tr:first-child th,
+.logbook-table tfoot tr:first-child td {
+  border-top: 2px solid var(--pink-200);
 }

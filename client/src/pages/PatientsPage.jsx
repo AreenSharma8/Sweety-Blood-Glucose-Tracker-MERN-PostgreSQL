@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarClock, CircleAlert, Droplet, Users } from 'lucide-react';
+import { ArrowRight, CalendarClock, CircleAlert, ClipboardCheck, TrendingUp, Users } from 'lucide-react';
+import ChangeNote from '../components/doctor/ChangeNote';
 import PageHeader from '../components/layout/PageHeader';
 import EmptyState from '../components/ui/EmptyState';
 import { api } from '../lib/api';
@@ -68,19 +69,28 @@ export default function PatientsPage() {
               <dl className="patient-meta">
                 <div>
                   <dt>
-                    <Droplet size={14} aria-hidden="true" /> Readings
+                    <TrendingUp size={14} aria-hidden="true" /> {p.recent.days}-day average
                   </dt>
-                  <dd>{p.totalReadings}</dd>
+                  <dd>{p.recent.average == null ? '—' : `${p.recent.average.toFixed(1)} mg/dL`}</dd>
                 </div>
                 <div>
+                  <dt>
+                    <ClipboardCheck size={14} aria-hidden="true" /> Logged ({p.recent.days} days)
+                  </dt>
+                  <dd>
+                    {p.recent.loggedPercent}% <span className="muted">({p.recent.readings} readings)</span>
+                  </dd>
+                </div>
+                <div className="patient-meta-wide">
                   <dt>
                     <CalendarClock size={14} aria-hidden="true" /> Last reading
                   </dt>
                   <dd>{p.lastReadingDate ? formatDate(p.lastReadingDate) : 'None yet'}</dd>
                 </div>
               </dl>
+              {p.recent.average != null && <ChangeNote change={p.recent.change} days={p.recent.days} />}
               <Link to={`/patients/${p.id}`} className="btn btn-primary btn-block">
-                View reports <ArrowRight size={16} aria-hidden="true" />
+                View patient <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </li>
           ))}

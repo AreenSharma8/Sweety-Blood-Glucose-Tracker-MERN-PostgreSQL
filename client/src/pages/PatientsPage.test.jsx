@@ -14,16 +14,27 @@ const renderPage = () =>
   );
 
 describe('PatientsPage', () => {
-  test('lists assigned patients with activity and a link to their reports', async () => {
+  test('lists assigned patients with 30-day metrics and a link to their page', async () => {
     api.get.mockResolvedValue({
-      data: [{ id: 'p-1', name: 'Asha Patient', email: 'asha@example.com', totalReadings: 12, lastReadingDate: '2026-12-12' }],
+      data: [
+        {
+          id: 'p-1',
+          name: 'Ananya Iyer',
+          email: 'ananya@example.com',
+          totalReadings: 120,
+          lastReadingDate: '2026-12-12',
+          recent: { days: 30, readings: 96, average: 142.4, loggedPercent: 80, change: -3.5 },
+        },
+      ],
     });
     renderPage();
 
-    expect(await screen.findByRole('heading', { name: 'Asha Patient' })).toBeInTheDocument();
-    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ananya Iyer' })).toBeInTheDocument();
+    expect(screen.getByText('142.4 mg/dL')).toBeInTheDocument();
+    expect(screen.getByText(/80%/)).toBeInTheDocument();
+    expect(screen.getByText(/−3\.5 mg\/dL vs previous 30 days/)).toBeInTheDocument();
     expect(screen.getByText('12 Dec 2026')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /view reports/i })).toHaveAttribute('href', '/patients/p-1');
+    expect(screen.getByRole('link', { name: /view patient/i })).toHaveAttribute('href', '/patients/p-1');
     expect(api.get).toHaveBeenCalledWith('/doctor/patients');
   });
 
