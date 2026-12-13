@@ -10,5 +10,6 @@ class HttpError extends Error {
 const badRequest = (errors) => new HttpError(400, errors);
 const notFound = (what = 'Resource') => new HttpError(404, { general: `${what} not found.` });
 const unauthorized = (message = 'Please log in.') => new HttpError(401, { general: message });
+const forbidden = (message = 'You do not have access to this page.') => new HttpError(403, { general: message });
 
-module.exports = { HttpError, badRequest, notFound, unauthorized };
+module.exports = { HttpError, badRequest, notFound, unauthorized, forbidden };

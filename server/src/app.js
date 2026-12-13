@@ -4,9 +4,11 @@ const cors = require('cors');
 const config = require('./config');
 const errorHandler = require('./middleware/errorHandler');
 const requireAuth = require('./middleware/requireAuth');
+const requireRole = require('./middleware/requireRole');
 const authRoutes = require('./routes/auth');
 const readingRoutes = require('./routes/readings');
 const reportRoutes = require('./routes/reports');
+const doctorRoutes = require('./routes/doctor');
 
 function createApp() {
   const app = express();
@@ -17,8 +19,10 @@ function createApp() {
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes);
-  app.use('/api/readings', requireAuth, readingRoutes);
-  app.use('/api/reports', requireAuth, reportRoutes);
+  // patients manage their own readings and reports; doctors get read-only access to assigned patients
+  app.use('/api/readings', requireAuth, requireRole('PATIENT'), readingRoutes);
+  app.use('/api/reports', requireAuth, requireRole('PATIENT'), reportRoutes);
+  app.use('/api/doctor', requireAuth, requireRole('DOCTOR'), doctorRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ errors: { general: 'Not found.' } }));
   app.use(errorHandler);

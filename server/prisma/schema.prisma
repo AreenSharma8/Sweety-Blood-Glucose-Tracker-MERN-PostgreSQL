@@ -14,15 +14,36 @@ enum Slot {
   AFTER_DINNER
 }
 
+enum Role {
+  PATIENT
+  DOCTOR
+}
+
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
+  id           String          @id @default(uuid()) @db.Uuid
   name         String
-  email        String    @unique
-  passwordHash String    @map("password_hash")
-  createdAt    DateTime  @default(now()) @map("created_at")
+  email        String          @unique
+  passwordHash String          @map("password_hash")
+  role         Role            @default(PATIENT)
+  createdAt    DateTime        @default(now()) @map("created_at")
   readings     Reading[]
+  patients     DoctorPatient[] @relation("DoctorAssignments")
+  doctors      DoctorPatient[] @relation("PatientAssignments")
 
   @@map("users")
+}
+
+/// A doctor may view the reports of the patients assigned to them (read-only).
+model DoctorPatient {
+  doctorId   String   @map("doctor_id") @db.Uuid
+  patientId  String   @map("patient_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  doctor     User     @relation("DoctorAssignments", fields: [doctorId], references: [id], onDelete: Cascade)
+  patient    User     @relation("PatientAssignments", fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, patientId])
+  @@index([patientId])
+  @@map("doctor_patients")
 }
 
 model Reading {

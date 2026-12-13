@@ -33,7 +33,13 @@ const loginSchema = z.object({
 });
 
 /** The only user shape that ever leaves the server. */
-const toPublicUser = (user) => ({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt });
+const toPublicUser = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  createdAt: user.createdAt,
+});
 
 async function register(input) {
   const { name, email, password } = parseOrThrow(registerSchema, input);
