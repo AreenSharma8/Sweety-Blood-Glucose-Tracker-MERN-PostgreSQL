@@ -1,19 +1,24 @@
 /* ---------- brand ---------- */
 .brand {
+  --logo-drop-from: #e8456b;
+  --logo-drop-to: #94123f;
+  --logo-ring: #f6a9bd;
+  --logo-heart: #ec4a6e;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
 }
 
 .brand-mark {
   display: grid;
   place-items: center;
-  color: var(--rose);
+  flex-shrink: 0;
 }
 
 .brand-mark svg {
-  width: 1.6em;
-  height: 1.6em;
+  width: 2.1em;
+  height: 2.1em;
+  overflow: visible;
 }
 
 .brand-text {
@@ -23,8 +28,9 @@
 }
 
 .brand-name {
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: 'Nunito', var(--font), system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.01em;
 }
 
 .brand-tagline {
@@ -46,12 +52,17 @@
   color: var(--primary);
 }
 
+/* On the burgundy panels the droplet is lifted a few shades so it doesn't sink into the background. */
 .brand-light {
+  --logo-drop-from: #ff7ea2;
+  --logo-drop-to: #d23668;
+  --logo-ring: #ffc2d3;
+  --logo-heart: #ff9cc0;
   color: #fff;
 }
 
-.brand-light .brand-mark {
-  color: #ff8fb5;
+.brand-light .brand-mark svg {
+  filter: drop-shadow(0 4px 10px rgba(30, 5, 16, 0.35));
 }
 
 /* ---------- auth shell ---------- */

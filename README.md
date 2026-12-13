@@ -1,5 +1,7 @@
 # Sweety – Blood Glucose Tracker
 
+<p align="center"><img src="docs/brand/sweety-logo.webp" alt="Sweety – Your Daily Glucose Companion" width="480" /></p>
+
 Sweety is a small web app where a diabetes patient records up to four blood glucose readings a day
 (Morning (fasting), After breakfast, After lunch, After dinner) and views daily, weekly, month-to-date
 and monthly reports with trend charts.
