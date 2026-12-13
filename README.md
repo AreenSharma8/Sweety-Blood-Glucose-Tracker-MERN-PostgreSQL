@@ -189,9 +189,10 @@ The seed creates these demo accounts:
 | Ananya Iyer (patient) | **demo@sweety.test / Demo@12345** | 45 days, steady readings |
 | Rahul Verma (patient) | rahul.verma@sweety.test / Demo@12345 | 60 days, higher after meals |
 | Meera Nair (patient) | meera.nair@sweety.test / Demo@12345 | 30 days, lower values, irregular logging |
-| Dr. Kavita Rao (doctor) | **doctor@sweety.test / Doctor@12345** | all three patients assigned (read-only) |
+| 50 more patients | firstname.lastname@sweety.test / Demo@12345 (e.g. aarav.sharma@sweety.test) | 21–90 days in six patterns (steady, high after meals, well controlled, low and irregular, high fasting, occasional logging); 6 stopped logging about a week ago, 2 have no readings yet |
+| Dr. Kavita Rao (doctor) | **doctor@sweety.test / Doctor@12345** | all 53 patients assigned (read-only) |
 
-All names are fictional.
+That is 53 patients and about 7,500 readings in total. All names are fictional.
 
 Readings are realistic and follow a different pattern for each patient, with at most one reading
 per slot per day and some missed slots. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
@@ -253,7 +254,7 @@ What the tests cover:
 | Reports        | daily stats with 1-decimal rounding and slot order; empty → `count 0`, `stats null`; month-to-date range; previous month for 15 Jan → 1–31 Dec, plus leap-year February; weekly 7-day window with per-day averages, highest/lowest reading day and distribution bands |
 | Pagination     | page/limit/total/totalPages, newest first, limit capped at 100, other users excluded               |
 | Doctor role    | sign-up ignores a role in the body; a doctor lists only assigned patients (with reading totals and last date); assigned patient reports work; overview (period and previous-period stats, change, per-slot stats, logging consistency, daily averages, 7/30/90 only); logbook (per-day slot values, month and slot stats, month validation); 30-day metrics on the patient list; unassigned, unknown or malformed patient IDs → 404; doctors get 403 on readings and own reports; patients get 403 on doctor routes |
-| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape. Mobile drawer: button order, focus, Escape, scroll lock. Role routing: doctors and patients are redirected to their own area. Patients page: 30-day metrics and empty state. Doctor overview: stats, change note, per-slot table, consistency, period switch. CSV: quoting and logbook layout |
+| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape. Mobile drawer: button order, focus, Escape, scroll lock. Role routing: doctors and patients are redirected to their own area. Patients page: 30-day metrics, search by name or email, sorting, and empty states. Doctor overview: stats, change note, per-slot table, consistency, period switch. CSV: quoting and logbook layout |
 
 ## Environment variables
 
@@ -409,7 +410,7 @@ Done:
 4. **Frontend tests** beyond the two required: reading-form range/Clear/edit cases and the date
    picker.
 5. **Doctor role**: a `role` on users and a `doctor_patients` assignment table. Doctors get a
-   Patients page with 30-day metrics, and for each assigned patient an Overview, the same Reports
+   searchable, sortable Patients page with 30-day metrics, and for each assigned patient an Overview, the same Reports
    patients use, and a month Logbook with CSV export. Access is enforced on the server: unassigned patients return 404, and each role gets 403 on
    the other's endpoints.
 

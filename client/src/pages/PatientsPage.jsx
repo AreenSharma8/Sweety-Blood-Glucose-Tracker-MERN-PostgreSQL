@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarClock, CircleAlert, ClipboardCheck, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, CalendarClock, CircleAlert, ClipboardCheck, Search, TrendingUp, Users } from 'lucide-react';
 import ChangeNote from '../components/doctor/ChangeNote';
 import PageHeader from '../components/layout/PageHeader';
 import EmptyState from '../components/ui/EmptyState';
@@ -15,10 +15,26 @@ const initials = (name = '') =>
     .map((p) => p[0].toUpperCase())
     .join('');
 
-/** Doctor home: the patients assigned to this doctor. */
+// Sort options for the patient list. Patients without data always go last.
+const SORTS = {
+  name: { label: 'Name (A–Z)', compare: (a, b) => a.name.localeCompare(b.name) },
+  average: {
+    label: 'Highest 30-day average',
+    compare: (a, b) => (b.recent.average ?? -Infinity) - (a.recent.average ?? -Infinity),
+  },
+  logged: { label: 'Least logged', compare: (a, b) => a.recent.loggedPercent - b.recent.loggedPercent },
+  lastReading: {
+    label: 'Longest since last reading',
+    compare: (a, b) => (a.lastReadingDate ?? '').localeCompare(b.lastReadingDate ?? ''),
+  },
+};
+
+/** Doctor home: the patients assigned to this doctor, searchable and sortable. */
 export default function PatientsPage() {
   const [patients, setPatients] = useState(null);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('name');
 
   useEffect(() => {
     api
@@ -26,6 +42,15 @@ export default function PatientsPage() {
       .then(({ data }) => setPatients(data))
       .catch((err) => setError(err.message));
   }, []);
+
+  const visible = useMemo(() => {
+    if (!patients) return [];
+    const q = query.trim().toLowerCase();
+    const matches = q
+      ? patients.filter((p) => p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q))
+      : patients;
+    return [...matches].sort(SORTS[sort].compare);
+  }, [patients, query, sort]);
 
   return (
     <div className="page">
@@ -54,8 +79,47 @@ export default function PatientsPage() {
       )}
 
       {patients && patients.length > 0 && (
+        <div className="patient-toolbar">
+          <label className="patient-search">
+            <span className="visually-hidden">Search patients</span>
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              className="input"
+              placeholder="Search by name or email"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label className="patient-sort">
+            <span className="visually-hidden">Sort patients</span>
+            <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(SORTS).map(([key, { label }]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="patient-count muted" aria-live="polite">
+            {visible.length === patients.length
+              ? `${patients.length} ${patients.length === 1 ? 'patient' : 'patients'}`
+              : `${visible.length} of ${patients.length} patients`}
+          </p>
+        </div>
+      )}
+
+      {patients && patients.length > 0 && visible.length === 0 && (
+        <div className="card">
+          <EmptyState title="No matching patients" icon={Search}>
+            No patient name or email matches “{query.trim()}”.
+          </EmptyState>
+        </div>
+      )}
+
+      {visible.length > 0 && (
         <ul className="patient-grid">
-          {patients.map((p) => (
+          {visible.map((p) => (
             <li key={p.id} className="card patient-card">
               <div className="patient-head">
                 <span className="avatar avatar-lg" aria-hidden="true">
