@@ -61,6 +61,7 @@ export default function TrendChart({
             axisLine={{ stroke: GRID }}
             interval={xTicks || showAllTicks ? 0 : 'preserveStartEnd'}
             height={wrapTicks ? 44 : 30}
+            padding={wrapTicks ? { left: 36, right: 36 } : { left: 4, right: 4 }}
             tickMargin={8}
           />
           <YAxis

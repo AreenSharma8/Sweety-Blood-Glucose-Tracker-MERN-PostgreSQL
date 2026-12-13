@@ -46,8 +46,15 @@ function daySeries(report) {
   }));
 }
 
-const monthTicks = (series) =>
-  series.filter(({ x }, i) => [1, 5, 10, 15, 20, 25].includes(parseIso(x).d) || i === series.length - 1).map((d) => d.x);
+/** 1, 5, 10, 15, 20, 25 and the last day; drops a tick that would crowd the last one. */
+function monthTicks(series) {
+  const last = series[series.length - 1].x;
+  const lastDay = parseIso(last).d;
+  const regular = series
+    .map(({ x }) => x)
+    .filter((x) => [1, 5, 10, 15, 20, 25].includes(parseIso(x).d) && (x === last || lastDay - parseIso(x).d > 2));
+  return regular.includes(last) ? regular : [...regular, last];
+}
 
 const dailyTooltip = ({ reading }) => (
   <>
