@@ -21,6 +21,11 @@ const RANGES = {
   AFTER_DINNER: [105, 210],
 };
 
+// Typical time each slot is logged (minutes after local midnight in Asia/Kolkata, UTC+5:30),
+// so the app shows realistic 'logged at' times instead of the moment the seed ran.
+const LOGGED_AT = { FASTING: 7 * 60 + 45, AFTER_BREAKFAST: 10 * 60 + 15, AFTER_LUNCH: 14 * 60 + 15, AFTER_DINNER: 20 * 60 + 45 };
+const IST_OFFSET_MINUTES = 330;
+
 // Small deterministic PRNG so every run produces the same data.
 function mulberry32(seed) {
   return () => {
@@ -50,7 +55,16 @@ async function main() {
       if (random() < 0.12) continue; // a missed reading now and then
       const [min, max] = RANGES[slot];
       const value = Math.round(min + random() * (max - min));
-      readings.push({ userId: user.id, readingDate: toDbDate(date), slot, valueMgDl: value });
+      const minutes = LOGGED_AT[slot] + Math.round(random() * 40) - IST_OFFSET_MINUTES;
+      const loggedAt = new Date(toDbDate(date).getTime() + minutes * 60_000);
+      readings.push({
+        userId: user.id,
+        readingDate: toDbDate(date),
+        slot,
+        valueMgDl: value,
+        createdAt: loggedAt,
+        updatedAt: loggedAt,
+      });
     }
   }
 
