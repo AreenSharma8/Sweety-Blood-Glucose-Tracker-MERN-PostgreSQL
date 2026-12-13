@@ -1,0 +1,228 @@
+/* ---------- date picker trigger ---------- */
+.date-picker {
+  position: relative;
+  display: inline-block;
+}
+
+.date-picker-field {
+  display: block;
+}
+
+.date-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  font: inherit;
+  font-size: var(--fs-base);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.85rem;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), background var(--t-fast);
+}
+
+.date-trigger svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.date-trigger:hover {
+  border-color: #c7c2cd;
+}
+
+.date-trigger[aria-expanded='true'] {
+  border-color: var(--rose);
+  box-shadow: var(--ring);
+}
+
+.date-trigger.is-empty .date-trigger-text {
+  color: var(--text-faint);
+}
+
+.date-trigger-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.date-trigger-chevron {
+  margin-left: auto;
+}
+
+.date-picker-pill .date-trigger {
+  width: auto;
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.date-picker-pill .date-trigger svg {
+  color: var(--primary);
+}
+
+/* ---------- popover ---------- */
+.date-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  animation: pop-in 160ms var(--ease);
+}
+
+.align-end .date-popover {
+  left: auto;
+  right: 0;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+/* ---------- calendar ---------- */
+.calendar {
+  width: 316px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 1rem;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.calendar-title {
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+
+.calendar-head .icon-btn {
+  border-color: transparent;
+}
+
+.calendar-grid {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.calendar-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.2rem;
+}
+
+.calendar-weekday {
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-bottom: 0.3rem;
+}
+
+.calendar-day {
+  position: relative;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.calendar-day:hover:not(:disabled):not(.is-selected) {
+  background: var(--pink-100);
+  color: var(--primary);
+}
+
+.calendar-day.is-outside {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.calendar-day.is-today:not(.is-selected) {
+  box-shadow: inset 0 0 0 1.5px var(--rose);
+  color: var(--primary);
+}
+
+.calendar-day.is-selected {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(143, 18, 61, 0.3);
+}
+
+.calendar-day:disabled {
+  color: #d3d0d8;
+  cursor: not-allowed;
+  text-decoration: line-through;
+  text-decoration-color: rgba(0, 0, 0, 0.12);
+}
+
+.calendar-day:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.calendar-foot {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.calendar-select {
+  margin-left: auto;
+  min-width: 80px;
+}
+
+/* ---------- prev / date / next navigator ---------- */
+.date-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.date-nav-today {
+  margin-left: 0.25rem;
+}
+
+@media (max-width: 520px) {
+  .date-popover,
+  .align-end .date-popover {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+    animation: none;
+  }
+
+  .date-popover::before {
+    content: '';
+    position: fixed;
+    inset: -100vmax;
+    background: rgba(32, 32, 43, 0.35);
+    z-index: -1;
+  }
+
+  .calendar {
+    width: min(316px, calc(100vw - 2rem));
+  }
+}
