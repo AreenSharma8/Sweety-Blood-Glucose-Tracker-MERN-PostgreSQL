@@ -1,7 +1,14 @@
-# PostgreSQL for local development and tests.
-#   docker compose up -d
-# Creates databases "sweety" and "sweety_test" (user/password: sweety/sweety).
-# Host port 5434 avoids clashing with a locally installed PostgreSQL on 5432.
+# Sweety: full stack for local production-like runs.
+#
+#   docker compose up -d --build          # db + redis + migrations + api + web
+#   open http://localhost:8080
+#
+#   docker compose up -d db redis         # only the backing services (for `npm run dev`)
+#
+# The full stack needs JWT_SECRET in a .env file next to this file (see .env.example);
+# the API container exits with a clear error without it.
+# Set SEED=true there to load the demo accounts on first start.
+
 services:
   db:
     image: postgres:17-alpine
@@ -9,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: sweety
-      POSTGRES_PASSWORD: sweety
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sweety}
       POSTGRES_DB: sweety
     ports:
       - "5434:5432"
@@ -21,6 +28,70 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sweety-redis
+    restart: unless-stopped
+    # cache only: no persistence, bounded memory, evict least-recently-used keys
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./server
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://sweety:${POSTGRES_PASSWORD:-sweety}@db:5432/sweety?schema=public
+      REDIS_URL: redis://redis:6379
+      SEED: ${SEED:-false}
+      TZ: ${TZ:-Asia/Kolkata}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ./server
+      target: runtime
+    container_name: sweety-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://sweety:${POSTGRES_PASSWORD:-sweety}@db:5432/sweety?schema=public&connection_limit=10
+      REDIS_URL: redis://redis:6379
+      # required: the API refuses to start in production without it (set it in .env)
+      JWT_SECRET: ${JWT_SECRET:-}
+      PORT: 4000
+      TZ: ${TZ:-Asia/Kolkata}
+      TRUST_PROXY: 1
+      # served over plain http://localhost here; set to true behind HTTPS
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CLIENT_ORIGIN: http://localhost:8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./client
+    container_name: sweety-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   sweety-pgdata:
