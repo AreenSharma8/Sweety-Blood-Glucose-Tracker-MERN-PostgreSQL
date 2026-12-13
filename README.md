@@ -13,7 +13,10 @@ and monthly reports with trend charts.
 - Reports with stat cards, real-data trend charts, summaries, a value distribution and an
   accessible table view.
 - Responsive layouts for desktop, tablet (icon sidebar) and mobile (drawer navigation).
-- A doctor role (bonus). Doctors see the patients assigned to them and their reports, read-only.
+- A doctor role (bonus). Doctors see their assigned patients with 30-day metrics, and for each patient
+  an **Overview** (7/30/90-day stats, change from the previous period, average by time slot, logging
+  consistency, daily trend), the full **Reports**, and a month **Logbook** with CSV download. All of it
+  is read-only.
 
 | Layer    | Tech                                                                  |
 | -------- | --------------------------------------------------------------------- |
@@ -71,14 +74,16 @@ How each point in the brief maps to the code and tests.
 │   └── src/
 │       ├── auth/              AuthContext (session from /api/auth/me)
 │       ├── components/
+│       │   ├── doctor/        SlotAverageChart, ChangeNote
 │       │   ├── auth/          AuthLayout, LoginForm, RegisterForm, PasswordInput, SVG illustrations
 │       │   ├── date/          Calendar, DatePicker, DateNavigator (+ tests)
 │       │   ├── layout/        DashboardLayout, Sidebar, PageHeader
 │       │   ├── readings/      ProgressCard, ReadingCard, ReadingForm (+ tests), SlotIcon
 │       │   ├── reports/       ReportTabs, StatCards, TrendChart, DistributionBars, InsightsList, …
 │       │   └── ui/            Brand, ConfirmDialog, EmptyState, Toast
-│       ├── lib/               api wrapper, dates, slots, validation, report periods
-│       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage, PatientsPage, PatientReportsPage
+│       ├── lib/               api wrapper, dates, slots, validation, report periods, CSV export
+│       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage, PatientsPage
+│       │   └── doctor/        PatientLayout, PatientOverviewPage, PatientReportsTab, PatientLogbookPage
 │       └── styles/            tokens, base, auth, calendar, dashboard, reports, responsive
 ├── server/                    Express API
 │   ├── prisma/                schema.prisma, migrations, seed.js
@@ -163,12 +168,15 @@ The seed creates these demo accounts:
 
 | Account | Email / password | What it has |
 | ------- | ---------------- | ----------- |
-| Demo Patient | **demo@sweety.test / Demo@12345** | 45 days of readings |
-| Second Patient | second.patient@sweety.test / Demo@12345 | 20 days of readings |
-| Dr. Demo Doctor | **doctor@sweety.test / Doctor@12345** | both patients assigned (read-only) |
+| Ananya Iyer (patient) | **demo@sweety.test / Demo@12345** | 45 days, steady readings |
+| Rahul Verma (patient) | rahul.verma@sweety.test / Demo@12345 | 60 days, higher after meals |
+| Meera Nair (patient) | meera.nair@sweety.test / Demo@12345 | 30 days, lower values, irregular logging |
+| Dr. Kavita Rao (doctor) | **doctor@sweety.test / Doctor@12345** | all three patients assigned (read-only) |
 
-Readings are realistic (80–220 mg/dl), with at most one reading per slot per day and an occasional
-missed slot. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
+All names are fictional.
+
+Readings are realistic and follow a different pattern for each patient, with at most one reading
+per slot per day and some missed slots. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
 2:15 pm and 8:45 pm India time). The seed is idempotent: re-running it resets these accounts'
 passwords and replaces only their readings.
 
@@ -226,8 +234,8 @@ What the tests cover:
 | Ownership      | user B gets 404 when reading, editing or deleting user A's reading                                 |
 | Reports        | daily stats with 1-decimal rounding and slot order; empty → `count 0`, `stats null`; month-to-date range; previous month for 15 Jan → 1–31 Dec, plus leap-year February; weekly 7-day window with per-day averages, highest/lowest reading day and distribution bands |
 | Pagination     | page/limit/total/totalPages, newest first, limit capped at 100, other users excluded               |
-| Doctor role    | sign-up ignores a role in the body; a doctor lists only assigned patients (with reading totals and last date); assigned patient reports work; unassigned, unknown or malformed patient IDs → 404; doctors get 403 on readings and own reports; patients get 403 on doctor routes |
-| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape. Mobile drawer: button order, focus, Escape, scroll lock. Role routing: doctors and patients are redirected to their own area. Patients page: list and empty state |
+| Doctor role    | sign-up ignores a role in the body; a doctor lists only assigned patients (with reading totals and last date); assigned patient reports work; overview (period and previous-period stats, change, per-slot stats, logging consistency, daily averages, 7/30/90 only); logbook (per-day slot values, month and slot stats, month validation); 30-day metrics on the patient list; unassigned, unknown or malformed patient IDs → 404; doctors get 403 on readings and own reports; patients get 403 on doctor routes |
+| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape. Mobile drawer: button order, focus, Escape, scroll lock. Role routing: doctors and patients are redirected to their own area. Patients page: 30-day metrics and empty state. Doctor overview: stats, change note, per-slot table, consistency, period switch. CSV: quoting and logbook layout |
 
 ## Environment variables
 
@@ -264,9 +272,11 @@ All endpoints except register/login/logout need the session cookie. Readings and
 | GET    | `/api/reports/weekly?date=YYYY-MM-DD`        | the 7 days ending on the date   | Report |
 | GET    | `/api/reports/month-to-date?date=YYYY-MM-DD` |                                 | Report |
 | GET    | `/api/reports/monthly?date=YYYY-MM-DD`       | the whole previous month        | Report |
-| GET    | `/api/doctor/patients`                       | doctor only                     | `{ data: [{ id, name, email, assignedAt, totalReadings, lastReadingDate }] }` |
+| GET    | `/api/doctor/patients`                       | doctor only                     | `{ data: [{ id, name, email, assignedAt, totalReadings, lastReadingDate, recent: { days, readings, average, loggedPercent, change } }] }` (`recent` = last 30 days) |
 | GET    | `/api/doctor/patients/:id`                   | doctor only, assigned patient   | `{ patient }` |
 | GET    | `/api/doctor/patients/:id/reports/:type?date=` | doctor only, assigned patient; type is daily, weekly, month-to-date or monthly | Report |
+| GET    | `/api/doctor/patients/:id/summary?days=30&date=` | doctor only; days is 7, 30 or 90, ending on date (default today) | `{ range, previousRange, stats, previousStats, change, bySlot, consistency, daily }` |
+| GET    | `/api/doctor/patients/:id/logbook?month=YYYY-MM` | doctor only; default this month (up to today) | `{ month, range, rows: [{ date, values: { FASTING, … }, count, average }], stats, bySlot }` |
 
 `slot` is one of `FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
 A Reading is `{ id, date, slot, slotLabel, value, createdAt, updatedAt }`.
@@ -304,7 +314,8 @@ up rule 2.
 | Delete confirmation ![](docs/screenshots/05-delete-dialog.jpg) | Custom date picker ![](docs/screenshots/06-date-picker.png) |
 | Daily report ![](docs/screenshots/07-report-daily.jpg) | Weekly report ![](docs/screenshots/08-report-weekly.jpg) |
 | Month-to-date report ![](docs/screenshots/09-report-month-to-date.jpg) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.jpg) |
-| Doctor: patient list ![](docs/screenshots/14-doctor-patients.jpg) | Doctor: a patient's report (read-only) ![](docs/screenshots/15-doctor-patient-report.jpg) |
+| Doctor: patient list ![](docs/screenshots/14-doctor-patients.jpg) | Doctor: patient overview ![](docs/screenshots/15-doctor-overview.jpg) |
+| Doctor: month logbook with CSV download ![](docs/screenshots/16-doctor-logbook.jpg) | |
 | Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile (full day shows the 4-per-day message) ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
 
 Screen recording (2–3 min): **_add link here_**
@@ -356,6 +367,10 @@ Screen recording (2–3 min): **_add link here_**
   doctor sees an assigned patient's reports read-only and can't add or change readings. Asking for
   a patient who isn't assigned returns 404, so a doctor can't probe for other users. The role is
   read from the database on each request, so changing it takes effect immediately.
+- **Doctor reports are descriptive, not diagnostic.** The overview reports averages, the change from
+  the previous period of the same length, per-slot statistics and how consistently readings were
+  logged. It never labels values or changes as good or bad, because that would need clinically
+  configured targets for each patient.
 - **Illustrations** on the auth screens are hand-drawn SVGs (no stock photos or external images).
   The Inter font loads from Google Fonts and falls back to the system font offline.
 
@@ -372,8 +387,8 @@ Done:
 4. **Frontend tests** beyond the two required: reading-form range/Clear/edit cases and the date
    picker.
 5. **Doctor role**: a `role` on users and a `doctor_patients` assignment table. Doctors get a
-   Patients page and read-only reports for each assigned patient (the same report screens patients
-   use). Access is enforced on the server: unassigned patients return 404, and each role gets 403 on
+   Patients page with 30-day metrics, and for each assigned patient an Overview, the same Reports
+   patients use, and a month Logbook with CSV export. Access is enforced on the server: unassigned patients return 404, and each role gets 403 on
    the other's endpoints.
 
 Not attempted: Redis caching, BullMQ reminder job.
