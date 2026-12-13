@@ -1,13 +1,19 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { GuestRoute, ProtectedRoute } from './components/ProtectedRoute';
+import { GuestRoute, ProtectedRoute, RoleRoute } from './components/ProtectedRoute';
 import DashboardLayout from './components/layout/DashboardLayout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ReadingsPage from './pages/ReadingsPage';
+import PatientsPage from './pages/PatientsPage';
 
-// Reports pulls in the charting library; load it only when the page is opened.
+// Report pages pull in the charting library; load them only when opened.
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const PatientReportsPage = lazy(() => import('./pages/PatientReportsPage'));
+
+const withSuspense = (element) => (
+  <Suspense fallback={<p className="page-loading">Loading reports…</p>}>{element}</Suspense>
+);
 
 export default function App() {
   return (
@@ -18,15 +24,14 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/" element={<ReadingsPage />} />
-          <Route
-            path="/reports"
-            element={
-              <Suspense fallback={<p className="page-loading">Loading reports…</p>}>
-                <ReportsPage />
-              </Suspense>
-            }
-          />
+          <Route element={<RoleRoute role="PATIENT" />}>
+            <Route path="/" element={<ReadingsPage />} />
+            <Route path="/reports" element={withSuspense(<ReportsPage />)} />
+          </Route>
+          <Route element={<RoleRoute role="DOCTOR" />}>
+            <Route path="/patients" element={<PatientsPage />} />
+            <Route path="/patients/:patientId" element={withSuspense(<PatientReportsPage />)} />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -13,6 +13,7 @@ and monthly reports with trend charts.
 - Reports with stat cards, real-data trend charts, summaries, a value distribution and an
   accessible table view.
 - Responsive layouts for desktop, tablet (icon sidebar) and mobile (drawer navigation).
+- A doctor role (bonus). Doctors see the patients assigned to them and their reports, read-only.
 
 | Layer    | Tech                                                                  |
 | -------- | --------------------------------------------------------------------- |
@@ -53,16 +54,16 @@ and monthly reports with trend charts.
 │       │   ├── reports/       ReportTabs, StatCards, TrendChart, DistributionBars, InsightsList, …
 │       │   └── ui/            Brand, ConfirmDialog, EmptyState, Toast
 │       ├── lib/               api wrapper, dates, slots, validation, report periods
-│       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage
+│       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage, PatientsPage, PatientReportsPage
 │       └── styles/            tokens, base, auth, calendar, dashboard, reports, responsive
 ├── server/                    Express API
 │   ├── prisma/                schema.prisma, migrations, seed.js
-│   ├── scripts/               setup-test-db.js
+│   ├── scripts/               setup-test-db.js, assign-patient.js
 │   ├── src/
 │   │   ├── lib/               dates, slots, messages, validation helpers, HttpError
-│   │   ├── middleware/        requireAuth, errorHandler
-│   │   ├── routes/            auth, readings, reports
-│   │   └── services/          authService, readingService, reportService
+│   │   ├── middleware/        requireAuth, requireRole, errorHandler
+│   │   ├── routes/            auth, readings, reports, doctor
+│   │   └── services/          authService, readingService, reportService, doctorService
 │   └── tests/                 Jest + Supertest suites
 ├── docs/screenshots/
 ├── docker-compose.yml         PostgreSQL (bonus)
@@ -130,15 +131,32 @@ TEST_DATABASE_URL="postgresql://sweety:sweety@localhost:5434/sweety_test?schema=
 ```bash
 cd server
 npx prisma migrate deploy     # create tables (use `npx prisma migrate dev` while developing)
-npm run db:seed               # demo user + 45 days of readings
+npm run db:seed               # demo patients, demo doctor and their readings
 npm run test:db:setup         # apply migrations to the test database
 ```
 
-The seed creates **demo@sweety.test / Demo@12345** ("Demo Patient"). It adds realistic readings
-(80–220 mg/dl) for the previous 45 days, with at most one reading per slot per day and an occasional
+The seed creates these demo accounts:
+
+| Account | Email / password | What it has |
+| ------- | ---------------- | ----------- |
+| Demo Patient | **demo@sweety.test / Demo@12345** | 45 days of readings |
+| Second Patient | second.patient@sweety.test / Demo@12345 | 20 days of readings |
+| Dr. Demo Doctor | **doctor@sweety.test / Doctor@12345** | both patients assigned (read-only) |
+
+Readings are realistic (80–220 mg/dl), with at most one reading per slot per day and an occasional
 missed slot. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
-2:15 pm and 8:45 pm India time). The seed is idempotent: re-running it resets the demo password and replaces only the
-demo user's readings.
+2:15 pm and 8:45 pm India time). The seed is idempotent: re-running it resets these accounts'
+passwords and replaces only their readings.
+
+Doctor accounts aren't self-service (sign-up always creates a patient). To make an existing account
+a doctor, or to assign or remove a patient:
+
+```bash
+cd server
+npm run doctor:assign -- doctor@sweety.test someone@example.com            # assign a patient
+npm run doctor:assign -- doctor@sweety.test someone@example.com --remove   # unassign
+npm run doctor:assign -- new.doctor@example.com someone@example.com --promote  # make the first account a doctor, then assign
+```
 
 ## Run the server
 
@@ -184,7 +202,8 @@ What the tests cover:
 | Ownership      | user B gets 404 when reading, editing or deleting user A's reading                                 |
 | Reports        | daily stats with 1-decimal rounding and slot order; empty → `count 0`, `stats null`; month-to-date range; previous month for 15 Jan → 1–31 Dec, plus leap-year February; weekly 7-day window with per-day averages, highest/lowest reading day and distribution bands |
 | Pagination     | page/limit/total/totalPages, newest first, limit capped at 100, other users excluded               |
-| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape |
+| Doctor role    | sign-up ignores a role in the body; a doctor lists only assigned patients (with reading totals and last date); assigned patient reports work; unassigned, unknown or malformed patient IDs → 404; doctors get 403 on readings and own reports; patients get 403 on doctor routes |
+| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape. Mobile drawer: button order, focus, Escape, scroll lock. Role routing: doctors and patients are redirected to their own area. Patients page: list and empty state |
 
 ## Environment variables
 
@@ -202,7 +221,7 @@ All variables are listed in [`.env.example`](.env.example). The server reads `se
 
 ## API
 
-All endpoints except register/login/logout need the session cookie. Errors look like
+All endpoints except register/login/logout need the session cookie. Readings and `/api/reports` are patient-only; `/api/doctor/*` is doctor-only (403 otherwise). Errors look like
 `{ "errors": { "<field>": "<message>" } }`, with HTTP 400 for validation, 401 when not logged in,
 404 for readings that don't exist or belong to another user, and 409 for a duplicate email.
 
@@ -221,6 +240,9 @@ All endpoints except register/login/logout need the session cookie. Errors look 
 | GET    | `/api/reports/weekly?date=YYYY-MM-DD`        | the 7 days ending on the date   | Report |
 | GET    | `/api/reports/month-to-date?date=YYYY-MM-DD` |                                 | Report |
 | GET    | `/api/reports/monthly?date=YYYY-MM-DD`       | the whole previous month        | Report |
+| GET    | `/api/doctor/patients`                       | doctor only                     | `{ data: [{ id, name, email, assignedAt, totalReadings, lastReadingDate }] }` |
+| GET    | `/api/doctor/patients/:id`                   | doctor only, assigned patient   | `{ patient }` |
+| GET    | `/api/doctor/patients/:id/reports/:type?date=` | doctor only, assigned patient; type is daily, weekly, month-to-date or monthly | Report |
 
 `slot` is one of `FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
 A Reading is `{ id, date, slot, slotLabel, value, createdAt, updatedAt }`.
@@ -258,6 +280,7 @@ up rule 2.
 | Delete confirmation ![](docs/screenshots/05-delete-dialog.jpg) | Custom date picker ![](docs/screenshots/06-date-picker.png) |
 | Daily report ![](docs/screenshots/07-report-daily.jpg) | Weekly report ![](docs/screenshots/08-report-weekly.jpg) |
 | Month-to-date report ![](docs/screenshots/09-report-month-to-date.jpg) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.jpg) |
+| Doctor: patient list ![](docs/screenshots/14-doctor-patients.jpg) | Doctor: a patient's report (read-only) ![](docs/screenshots/15-doctor-patient-report.jpg) |
 | Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
 
 Screen recording (2–3 min): **_add link here_**
@@ -303,6 +326,11 @@ Screen recording (2–3 min): **_add link here_**
 - **Passwords.** At least 8 characters (bcrypt's 72-byte limit caps the maximum). Emails are trimmed
   and lowercased.
 - **Deleting** asks for confirmation in an in-app dialog rather than `window.confirm`.
+- **Doctor role.** Assignments are managed by an administrator (seed or the `doctor:assign`
+  script), not by doctors themselves, so a doctor can never add a patient without that step. A
+  doctor sees an assigned patient's reports read-only and can't add or change readings. Asking for
+  a patient who isn't assigned returns 404, so a doctor can't probe for other users. The role is
+  read from the database on each request, so changing it takes effect immediately.
 - **Illustrations** on the auth screens are hand-drawn SVGs (no stock photos or external images).
   The Inter font loads from Google Fonts and falls back to the system font offline.
 
@@ -318,8 +346,12 @@ Done:
    report, plus a weekly report endpoint.
 4. **Frontend tests** beyond the two required: reading-form range/Clear/edit cases and the date
    picker.
+5. **Doctor role**: a `role` on users and a `doctor_patients` assignment table. Doctors get a
+   Patients page and read-only reports for each assigned patient (the same report screens patients
+   use). Access is enforced on the server: unassigned patients return 404, and each role gets 403 on
+   the other's endpoints.
 
-Not attempted: Redis caching, BullMQ reminder job, doctor role.
+Not attempted: Redis caching, BullMQ reminder job.
 
 ### What I'd improve with more time
 
@@ -327,7 +359,8 @@ Not attempted: Redis caching, BullMQ reminder job, doctor role.
 - Add a refresh-token flow (short-lived access token + rotating refresh token) and CSRF tokens for
   non-GET requests.
 - Rate-limit login and registration.
-- Add a doctor role that can view reports for assigned patients.
+- Let patients invite or approve their doctor from the app, and give doctors an admin screen to
+  manage assignments (today the seed and a CLI script do this).
 - Add end-to-end tests (Playwright) for the full register → add → report → logout flow.
 - Add a dockerised API and client to `docker-compose.yml`.
 - Self-host the font, and add a dark theme built from the same design tokens.

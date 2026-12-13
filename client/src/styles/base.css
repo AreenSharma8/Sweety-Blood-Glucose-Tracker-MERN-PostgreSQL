@@ -80,6 +80,13 @@ button {
   transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast),
     transform var(--t-fast);
   white-space: nowrap;
+  text-decoration: none;
+}
+
+/* link-buttons keep their button colours on hover */
+a.btn-primary:hover,
+a.btn-danger:hover {
+  color: #fff;
 }
 
 .btn:active:not(:disabled) {

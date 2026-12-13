@@ -76,18 +76,39 @@ const dayTooltip = ({ date, day }) => (
 
 /* ---------- page ---------- */
 
+/** The signed-in patient's own reports. */
 export default function ReportsPage() {
+  return <ReportsView />;
+}
+
+/**
+ * Report dashboard used by patients (their own data) and doctors (an assigned
+ * patient's data, read-only). `endpoint` is the API prefix the report type is
+ * appended to; `emptyAction` is shown in empty states (null to hide it).
+ */
+export function ReportsView({
+  endpoint = '/reports',
+  title = 'Reports',
+  subtitle = 'Analyse your glucose trends and patterns.',
+  eyebrow,
+  emptyAction = (
+    <Link to="/" className="btn btn-primary btn-sm" style={{ marginTop: '0.75rem' }}>
+      Go to Readings
+    </Link>
+  ),
+  emptyHint = 'will appear here once readings are recorded.',
+}) {
   const today = todayIso();
   const [tab, setTab] = useState('daily');
   const [date, setDate] = useState(today);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const cache = useRef(new Map()); // `${tab}|${date}` -> report, for instant tab switching
+  const cache = useRef(new Map()); // `${endpoint}|${tab}|${date}` -> report, for instant tab switching
   const latest = useRef(''); // ignore responses for a period the user has already left
 
   const load = useCallback(async (type, forDate) => {
-    const key = `${type}|${forDate}`;
+    const key = `${endpoint}|${type}|${forDate}`;
     latest.current = key;
     if (cache.current.has(key)) {
       setReport(cache.current.get(key));
@@ -98,7 +119,7 @@ export default function ReportsPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await api.get(`/reports/${type}?date=${forDate}`);
+      const data = await api.get(`${endpoint}/${type}?date=${forDate}`);
       cache.current.set(key, data);
       if (latest.current === key) setReport(data);
     } catch (err) {
@@ -106,7 +127,7 @@ export default function ReportsPage() {
     } finally {
       if (latest.current === key) setLoading(false);
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     load(tab, date);
@@ -117,7 +138,7 @@ export default function ReportsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Reports" subtitle="Analyse your glucose trends and patterns.">
+      <PageHeader title={title} subtitle={subtitle} eyebrow={eyebrow}>
         <DateNavigator
           value={date}
           onChange={setDate}
@@ -160,14 +181,10 @@ export default function ReportsPage() {
               <div className="card">
                 <EmptyState
                   title={period.empty}
-                  action={
-                    <Link to="/" className="btn btn-primary btn-sm" style={{ marginTop: '0.75rem' }}>
-                      Go to Readings
-                    </Link>
-                  }
+                  action={emptyAction}
                 >
-                  Your report for {tab === 'monthly' ? formatMonthYear(shown.range.from) : formatRange(shown.range)} will
-                  appear here once readings are recorded.
+                  The report for {tab === 'monthly' ? formatMonthYear(shown.range.from) : formatRange(shown.range)}{' '}
+                  {emptyHint}
                 </EmptyState>
               </div>
             )}

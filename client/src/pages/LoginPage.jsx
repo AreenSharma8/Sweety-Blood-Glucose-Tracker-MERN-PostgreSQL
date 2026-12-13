@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import AuthLayout from '../components/auth/AuthLayout';
 import LoginForm from '../components/auth/LoginForm';
+import { homeFor } from '../components/ProtectedRoute';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -9,8 +10,8 @@ export default function LoginPage() {
   const location = useLocation();
 
   async function handleSubmit({ email, password, rememberMe }) {
-    await login(email, password, rememberMe);
-    navigate(location.state?.from?.pathname || '/', { replace: true });
+    const user = await login(email, password, rememberMe);
+    navigate(location.state?.from?.pathname || homeFor(user.role), { replace: true });
   }
 
   return (

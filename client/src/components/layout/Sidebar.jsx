@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ChartColumn, ClipboardList, LogOut, Menu, X } from 'lucide-react';
+import { ChartColumn, ClipboardList, LogOut, Menu, Users, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import Brand from '../ui/Brand';
 import { TrendLine } from '../auth/Illustrations';
 
-const NAV = [
-  { to: '/', label: 'Readings', icon: ClipboardList, end: true },
-  { to: '/reports', label: 'Reports', icon: ChartColumn },
-];
+const NAV = {
+  PATIENT: [
+    { to: '/', label: 'Readings', icon: ClipboardList, end: true },
+    { to: '/reports', label: 'Reports', icon: ChartColumn },
+  ],
+  DOCTOR: [{ to: '/patients', label: 'Patients', icon: Users }],
+};
 
 const initials = (name = '') =>
   name
@@ -90,7 +93,7 @@ export default function Sidebar() {
         </div>
 
         <nav className="sidebar-nav" aria-label="Main">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {(NAV[user?.role] ?? NAV.PATIENT).map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className="sidebar-link">
               <Icon size={19} aria-hidden="true" />
               <span>{label}</span>
@@ -110,7 +113,7 @@ export default function Sidebar() {
             </span>
             <span className="sidebar-user-text">
               <span className="sidebar-user-name">{user?.name}</span>
-              <span className="sidebar-user-email">{user?.email}</span>
+              <span className="sidebar-user-email">{user?.role === 'DOCTOR' ? 'Doctor · ' : ''}{user?.email}</span>
             </span>
           </div>
         </div>

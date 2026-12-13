@@ -573,3 +573,106 @@
   margin-top: 4rem;
   color: var(--text-muted);
 }
+
+/* ---------- doctor: patient list ---------- */
+.patient-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.patient-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.patient-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.avatar-lg {
+  width: 2.9rem;
+  height: 2.9rem;
+  font-size: var(--fs-base);
+}
+
+.patient-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.patient-id h2 {
+  font-size: var(--fs-md);
+}
+
+.patient-id .muted {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.patient-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--pink-50);
+}
+
+.patient-meta dt {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.patient-meta dt svg {
+  color: var(--rose);
+}
+
+.patient-meta dd {
+  margin: 0.2rem 0 0;
+  font-weight: 700;
+}
+
+/* ---------- doctor: patient report header ---------- */
+.page-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.readonly-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--slot-dinner-bg);
+  color: var(--slot-dinner-fg);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
