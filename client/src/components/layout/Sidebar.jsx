@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ChartColumn, ClipboardList, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
@@ -24,8 +24,31 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => setOpen(false), [location.pathname]); // close the drawer after navigating
+
+  // Mobile drawer: move focus in on open and back to the menu button on close,
+  // close on Escape, and stop the page behind it from scrolling.
+  useEffect(() => {
+    if (!open) {
+      if (wasOpen.current) menuButtonRef.current?.focus();
+      wasOpen.current = false;
+      return undefined;
+    }
+    wasOpen.current = true;
+    closeButtonRef.current?.focus();
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open]);
 
   async function handleLogout() {
     await logout();
@@ -34,24 +57,36 @@ export default function Sidebar() {
 
   return (
     <>
+      {/* menu button sits on the left, the side the drawer slides in from */}
       <header className="mobile-bar">
-        <Brand tone="light" size="md" />
         <button
+          ref={menuButtonRef}
           type="button"
           className="mobile-menu-btn"
-          onClick={() => setOpen((o) => !o)}
-          aria-label={open ? 'Close menu' : 'Open menu'}
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
           aria-expanded={open}
           aria-controls="app-sidebar"
         >
-          {open ? <X size={22} /> : <Menu size={22} />}
+          <Menu size={22} />
         </button>
+        <Brand tone="light" size="md" />
       </header>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
 
       <aside id="app-sidebar" className={`sidebar${open ? ' is-open' : ''}`}>
         <div className="sidebar-brand">
           <Brand tone="light" size="md" />
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="sidebar-close"
+            onClick={() => setOpen(false)}
+            aria-label="Close menu"
+            tabIndex={open ? 0 : -1}
+          >
+            <X size={20} />
+          </button>
         </div>
 
         <nav className="sidebar-nav" aria-label="Main">
