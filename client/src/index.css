@@ -326,6 +326,18 @@ select:focus {
   margin-top: auto;
 }
 
+.slot-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.confirm-text {
+  width: 100%;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
 .day-summary {
   margin: 0 0 1rem;
   color: var(--muted);

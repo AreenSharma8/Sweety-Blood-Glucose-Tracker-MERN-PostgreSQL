@@ -11,6 +11,7 @@ export default function ReadingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [editor, setEditor] = useState(null); // { mode: 'add'|'edit', initial, id? }
+  const [confirmingId, setConfirmingId] = useState(null); // reading awaiting delete confirmation
 
   const load = useCallback(async () => {
     if (!date) return;
@@ -48,7 +49,7 @@ export default function ReadingsPage() {
   }
 
   async function handleDelete(reading) {
-    if (!window.confirm(`Delete the ${reading.slotLabel} reading of ${reading.value} mg/dl?`)) return;
+    setConfirmingId(null);
     try {
       await api.del(`/readings/${reading.id}`);
       if (editor?.id === reading.id) setEditor(null);
@@ -100,14 +101,31 @@ export default function ReadingsPage() {
                     {reading.value}
                     <small>mg/dl</small>
                   </div>
-                  <div className="slot-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(reading)}>
-                      Edit
-                    </button>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(reading)}>
-                      Delete
-                    </button>
-                  </div>
+                  {confirmingId === reading.id ? (
+                    <div className="slot-actions" role="group" aria-label="Confirm delete">
+                      <span className="confirm-text">Delete this reading?</span>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(reading)}>
+                        Yes, delete
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmingId(null)}>
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="slot-actions">
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(reading)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => setConfirmingId(reading.id)}
+                        aria-label={`Delete ${slot.label} reading`}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
