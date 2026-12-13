@@ -1,6 +1,9 @@
 /**
- * Seeds a demo patient with realistic readings for the previous 45 days.
- * Idempotent: re-running resets the demo user's password and replaces their readings.
+ * Seeds demo data:
+ *   - Demo Patient     demo@sweety.test / Demo@12345        45 days of readings
+ *   - Second Patient   second.patient@sweety.test / Demo@12345   20 days of readings
+ *   - Dr. Demo Doctor  doctor@sweety.test / Doctor@12345    both patients assigned (read-only)
+ * Idempotent: re-running resets these users' passwords and replaces only their readings.
  *
  *   npm run db:seed      (or: npx prisma db seed)
  */
@@ -10,8 +13,11 @@ const { BCRYPT_ROUNDS } = require('../src/services/authService');
 const { todayIso, addDays, toDbDate } = require('../src/lib/dates');
 const { SLOT_KEYS } = require('../src/lib/slots');
 
-const DEMO = { email: 'demo@sweety.test', password: 'Demo@12345', name: 'Demo Patient' };
-const DAYS = 45;
+const PATIENTS = [
+  { email: 'demo@sweety.test', password: 'Demo@12345', name: 'Demo Patient', days: 45, seed: 42 },
+  { email: 'second.patient@sweety.test', password: 'Demo@12345', name: 'Second Patient', days: 20, seed: 7 },
+];
+const DOCTOR = { email: 'doctor@sweety.test', password: 'Doctor@12345', name: 'Dr. Demo Doctor' };
 
 // Typical ranges per slot (mg/dl), all inside 70-220.
 const RANGES = {
@@ -37,19 +43,21 @@ function mulberry32(seed) {
   };
 }
 
-async function main() {
-  const passwordHash = await bcrypt.hash(DEMO.password, BCRYPT_ROUNDS);
-  const user = await prisma.user.upsert({
-    where: { email: DEMO.email },
-    update: { name: DEMO.name, passwordHash },
-    create: { email: DEMO.email, name: DEMO.name, passwordHash },
+async function upsertUser({ email, password, name }, role) {
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  return prisma.user.upsert({
+    where: { email },
+    update: { name, passwordHash, role },
+    create: { email, name, passwordHash, role },
   });
+}
 
-  const random = mulberry32(42);
+/** Realistic readings for the previous `days` days (deterministic per seed). */
+function generateReadings(userId, days, seed) {
+  const random = mulberry32(seed);
   const today = todayIso();
   const readings = [];
-
-  for (let daysAgo = DAYS; daysAgo >= 1; daysAgo -= 1) {
+  for (let daysAgo = days; daysAgo >= 1; daysAgo -= 1) {
     const date = addDays(today, -daysAgo);
     for (const slot of SLOT_KEYS) {
       if (random() < 0.12) continue; // a missed reading now and then
@@ -58,7 +66,7 @@ async function main() {
       const minutes = LOGGED_AT[slot] + Math.round(random() * 40) - IST_OFFSET_MINUTES;
       const loggedAt = new Date(toDbDate(date).getTime() + minutes * 60_000);
       readings.push({
-        userId: user.id,
+        userId,
         readingDate: toDbDate(date),
         slot,
         valueMgDl: value,
@@ -67,16 +75,27 @@ async function main() {
       });
     }
   }
+  return readings;
+}
 
-  await prisma.$transaction([
-    prisma.reading.deleteMany({ where: { userId: user.id } }),
-    prisma.reading.createMany({ data: readings }),
-  ]);
+async function main() {
+  const doctor = await upsertUser(DOCTOR, 'DOCTOR');
 
-  console.log(
-    `Seeded ${DEMO.email} / ${DEMO.password} with ${readings.length} readings ` +
-      `from ${addDays(today, -DAYS)} to ${addDays(today, -1)}.`,
-  );
+  for (const p of PATIENTS) {
+    const user = await upsertUser(p, 'PATIENT');
+    const readings = generateReadings(user.id, p.days, p.seed);
+    await prisma.$transaction([
+      prisma.reading.deleteMany({ where: { userId: user.id } }),
+      prisma.reading.createMany({ data: readings }),
+      prisma.doctorPatient.upsert({
+        where: { doctorId_patientId: { doctorId: doctor.id, patientId: user.id } },
+        update: {},
+        create: { doctorId: doctor.id, patientId: user.id },
+      }),
+    ]);
+    console.log(`Patient ${p.email} / ${p.password}: ${readings.length} readings over the last ${p.days} days`);
+  }
+  console.log(`Doctor  ${DOCTOR.email} / ${DOCTOR.password}: assigned to ${PATIENTS.length} patients`);
 }
 
 main()
