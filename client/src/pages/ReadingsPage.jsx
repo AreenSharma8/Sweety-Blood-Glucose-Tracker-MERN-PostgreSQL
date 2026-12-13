@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, Plus, X } from 'lucide-react';
+import { CircleAlert, Info, Plus, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/layout/PageHeader';
 import DateNavigator from '../components/date/DateNavigator';
@@ -11,6 +11,7 @@ import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { MAX_PER_DAY, SLOTS, slotLabel } from '../lib/slots';
 import { formatDate, formatLong, todayIso } from '../lib/dates';
+import { MESSAGES } from '../lib/validation';
 
 function greeting(now = new Date()) {
   const h = now.getHours();
@@ -126,11 +127,19 @@ export default function ReadingsPage() {
               className="btn btn-primary"
               onClick={() => openAdd()}
               disabled={dayFull}
-              title={dayFull ? 'All four slots are filled for this day' : undefined}
+              aria-describedby={dayFull ? 'day-full-note' : undefined}
             >
               <Plus size={17} /> Add Reading
             </button>
           </div>
+          {dayFull && (
+            <p className="day-full-note" id="day-full-note" role="status">
+              <Info size={16} aria-hidden="true" />
+              <span>
+                <strong>{MESSAGES.maxPerDay}</strong> Edit or delete a reading to change this day.
+              </span>
+            </p>
+          )}
 
           <div className="reading-grid">
             {SLOTS.map((slot) => (

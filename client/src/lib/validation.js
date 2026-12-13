@@ -13,6 +13,7 @@ export const MESSAGES = {
   valueRange: 'Value must be between 40 and 600 mg/dl.',
   dateInvalid: 'Please choose a valid date.',
   dateFuture: 'Date cannot be in the future.',
+  maxPerDay: 'You can add only 4 readings per day.',
 };
 
 export function validateRegister({ name, email, password }) {
