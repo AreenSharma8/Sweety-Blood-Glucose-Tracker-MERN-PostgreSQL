@@ -27,7 +27,16 @@ function ChartTooltip({ active, payload, renderTooltip }) {
  * and `y` (mg/dL or null for "no reading"). Nulls leave the line continuous
  * between recorded points but draw no marker.
  */
-export default function TrendChart({ data, height = 260, xTickFormatter, xTicks, renderTooltip, ariaLabel }) {
+export default function TrendChart({
+  data,
+  height = 260,
+  xTickFormatter,
+  xTicks,
+  showAllTicks = false,
+  wrapTicks = false,
+  renderTooltip,
+  ariaLabel,
+}) {
   const gradientId = useId().replace(/:/g, '');
   const values = data.map((d) => d.y).filter((v) => v != null);
   const yAxis = axisFor(values);
@@ -47,10 +56,11 @@ export default function TrendChart({ data, height = 260, xTickFormatter, xTicks,
             dataKey="x"
             ticks={xTicks}
             tickFormatter={xTickFormatter}
-            tick={{ fill: AXIS, fontSize: 12 }}
+            tick={{ fill: AXIS, fontSize: 12, ...(wrapTicks ? { width: 72 } : {}) }}
             tickLine={false}
             axisLine={{ stroke: GRID }}
-            interval={xTicks ? 0 : 'preserveStartEnd'}
+            interval={xTicks || showAllTicks ? 0 : 'preserveStartEnd'}
+            height={wrapTicks ? 44 : 30}
             tickMargin={8}
           />
           <YAxis

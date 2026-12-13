@@ -1,0 +1,268 @@
+/*
+ * Layout breakpoints
+ *   > 1180px  desktop: full sidebar, 4-up cards, two-column reports
+ *   <= 1180   laptop: reports stack, reading cards 2-up
+ *   <= 1024   tablet: icon-only sidebar
+ *   <= 760    mobile: top bar + slide-in drawer, single column
+ */
+
+@media (max-width: 1180px) {
+  .reading-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .insights-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --sidebar-w: 76px;
+  }
+
+  .app-main {
+    padding: 1.75rem 1.5rem 3rem;
+  }
+
+  .sidebar {
+    padding: 1.25rem 0.75rem;
+    align-items: center;
+  }
+
+  .sidebar-brand {
+    padding: 0 0 1.5rem;
+  }
+
+  .sidebar .brand-text,
+  .sidebar-link span,
+  .sidebar-user-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .sidebar-link {
+    justify-content: center;
+    padding: 0.75rem;
+  }
+
+  .sidebar-trend {
+    display: none;
+  }
+
+  .sidebar-user {
+    background: transparent;
+    padding: 0;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .progress-spark {
+    width: 160px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --sidebar-w: 260px;
+  }
+
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    background: var(--gradient-sidebar);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(84, 21, 47, 0.25);
+  }
+
+  .mobile-menu-btn {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    cursor: pointer;
+  }
+
+  /* the sidebar becomes a drawer with its labels back */
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w);
+    height: 100%;
+    padding: 1.5rem 1rem 1.25rem;
+    align-items: stretch;
+    transform: translateX(-100%);
+    transition: transform 220ms var(--ease);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .sidebar .brand-text,
+  .sidebar-link span,
+  .sidebar-user-text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .sidebar-link {
+    justify-content: flex-start;
+    padding: 0.75rem 0.9rem;
+  }
+
+  .sidebar-user {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.7rem;
+  }
+
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(32, 32, 43, 0.45);
+    animation: fade-in 150ms ease;
+  }
+
+  .app-main {
+    padding: 1.25rem 1rem 3rem;
+  }
+
+  .page {
+    gap: 1rem;
+  }
+
+  .page-title {
+    font-size: var(--fs-xl);
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .page-actions,
+  .date-nav {
+    width: 100%;
+  }
+
+  .date-nav .date-picker {
+    flex: 1;
+  }
+
+  .date-nav .date-trigger {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .progress-card {
+    gap: 1rem;
+    padding: 1rem;
+  }
+
+  .progress-ring {
+    width: 76px;
+    height: 76px;
+  }
+
+  .progress-spark {
+    display: none;
+  }
+
+  .section-head {
+    flex-wrap: wrap;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions .btn {
+    flex: 1;
+  }
+
+  .report-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .report-tabs {
+    display: flex;
+  }
+
+  .report-tab {
+    flex: 1 0 auto;
+  }
+
+  .stat-card {
+    padding: 0.85rem;
+    gap: 0.65rem;
+  }
+
+  .stat-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .stat-value {
+    font-size: 1.3rem;
+  }
+
+  .insights-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card {
+    padding: 1.1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .reading-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reading-card {
+    min-height: 0;
+  }
+
+  .insights-tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .insight-row dt {
+    white-space: normal;
+  }
+}

@@ -182,6 +182,8 @@ function ReportContent({ report, tab }) {
             <p className="card-subtitle">Each reading across the four time slots</p>
             <TrendChart
               data={dailySeries(report)}
+              showAllTicks
+              wrapTicks
               renderTooltip={dailyTooltip}
               ariaLabel={`Line chart of ${report.stats.count} readings on ${formatDate(report.range.from)}`}
             />
