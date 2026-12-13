@@ -1,16 +1,26 @@
 # Sweety – Blood Glucose Tracker
 
 Sweety is a small web app where a diabetes patient records up to four blood glucose readings a day
-(Morning (fasting), After breakfast, After lunch, After dinner) and views daily, month-to-date and
-monthly reports.
+(Morning (fasting), After breakfast, After lunch, After dinner) and views daily, weekly, month-to-date
+and monthly reports with trend charts.
+
+**Highlights**
+
+- Split-screen sign-up and login with inline validation, a password visibility toggle and a working
+  "Remember me".
+- A Readings dashboard with daily progress, four slot cards, add / edit / delete, and toasts.
+- One reusable calendar date picker (future dates disabled, keyboard support) used across the app.
+- Reports with stat cards, real-data trend charts, summaries, a value distribution and an
+  accessible table view.
+- Responsive layouts for desktop, tablet (icon sidebar) and mobile (drawer navigation).
 
 | Layer    | Tech                                                                  |
 | -------- | --------------------------------------------------------------------- |
 | API      | Node.js 20+, Express 5, Prisma 6, PostgreSQL, bcrypt, JWT, Zod        |
-| Frontend | React 19, Vite, React Router, plain CSS                               |
+| Frontend | React 19, Vite, React Router, Recharts, lucide-react icons, plain CSS |
 | Tests    | Jest + Supertest (server), Vitest + React Testing Library (client)    |
 
-![Readings](docs/screenshots/02-readings-day.jpg)
+![Readings dashboard](docs/screenshots/03-readings-dashboard.jpg)
 
 ---
 
@@ -35,9 +45,16 @@ monthly reports.
 ├── client/                    React + Vite frontend
 │   └── src/
 │       ├── auth/              AuthContext (session from /api/auth/me)
-│       ├── components/        Layout, ProtectedRoute, Field, ReadingForm (+ test)
-│       ├── lib/               api wrapper, slots, date helpers
-│       └── pages/             AuthPage, ReadingsPage, ReportsPage
+│       ├── components/
+│       │   ├── auth/          AuthLayout, LoginForm, RegisterForm, PasswordInput, SVG illustrations
+│       │   ├── date/          Calendar, DatePicker, DateNavigator (+ tests)
+│       │   ├── layout/        DashboardLayout, Sidebar, PageHeader
+│       │   ├── readings/      ProgressCard, ReadingCard, ReadingForm (+ tests), SlotIcon
+│       │   ├── reports/       ReportTabs, StatCards, TrendChart, DistributionBars, InsightsList, …
+│       │   └── ui/            Brand, ConfirmDialog, EmptyState, Toast
+│       ├── lib/               api wrapper, dates, slots, validation, report periods
+│       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage
+│       └── styles/            tokens, base, auth, calendar, dashboard, reports, responsive
 ├── server/                    Express API
 │   ├── prisma/                schema.prisma, migrations, seed.js
 │   ├── scripts/               setup-test-db.js
@@ -118,8 +135,9 @@ npm run test:db:setup         # apply migrations to the test database
 ```
 
 The seed creates **demo@sweety.test / Demo@12345** ("Demo Patient"). It adds realistic readings
-(78–219 mg/dl) for the previous 45 days, with at most one reading per slot per day and an occasional
-missed slot. The seed is idempotent: re-running it resets the demo password and replaces only the
+(80–220 mg/dl) for the previous 45 days, with at most one reading per slot per day and an occasional
+missed slot. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
+2:15 pm and 8:45 pm India time). The seed is idempotent: re-running it resets the demo password and replaces only the
 demo user's readings.
 
 ## Run the server
@@ -160,13 +178,13 @@ What the tests cover:
 
 | Area           | Tests                                                                                              |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| Auth           | bcrypt hash stored (cost ≥ 10), duplicate email → 409, HTTP-only cookie on login, wrong password → 401, protected route without session → 401 |
+| Auth           | bcrypt hash stored (cost ≥ 10), duplicate email → 409, HTTP-only cookie on login, wrong password → 401, "Remember me" → 30-day cookie vs. session cookie, protected route without session → 401 |
 | Validation     | table-driven: every rule returns its exact message (missing/empty value, <40, >600, decimal, non-numeric, missing/impossible date, future date, unknown slot, duplicate for each of the 4 slots); "max 4 per day" unit test |
 | Editing        | editing into an occupied slot fails; editing a reading in its own slot succeeds                    |
 | Ownership      | user B gets 404 when reading, editing or deleting user A's reading                                 |
-| Reports        | daily stats with 1-decimal rounding and slot order; empty → `count 0`, `stats null`; month-to-date range; previous month for 15 Jan → 1–31 Dec, plus leap-year February |
+| Reports        | daily stats with 1-decimal rounding and slot order; empty → `count 0`, `stats null`; month-to-date range; previous month for 15 Jan → 1–31 Dec, plus leap-year February; weekly 7-day window with per-day averages, highest/lowest reading day and distribution bands |
 | Pagination     | page/limit/total/totalPages, newest first, limit capped at 100, other users excluded               |
-| Client         | empty form shows "Please enter a glucose value."; server duplicate-slot and range errors render next to their fields |
+| Client         | reading form: empty value shows "Please enter a glucose value."; out-of-range / decimal / non-numeric values show the range message; server duplicate-slot error renders next to the slot field; Clear and edit mode. Date picker: future days disabled, select + confirm, month navigation, keyboard, Today / Clear / Escape |
 
 ## Environment variables
 
@@ -191,7 +209,7 @@ All endpoints except register/login/logout need the session cookie. Errors look 
 | Method | Path                                         | Body / query                    | Response |
 | ------ | -------------------------------------------- | ------------------------------- | -------- |
 | POST   | `/api/auth/register`                         | `{ name, email, password }`     | `201 { user }` + cookie |
-| POST   | `/api/auth/login`                            | `{ email, password }`           | `200 { user }` + cookie |
+| POST   | `/api/auth/login`                            | `{ email, password, rememberMe? }` | `200 { user }` + cookie |
 | POST   | `/api/auth/logout`                           |                                 | `204` |
 | GET    | `/api/auth/me`                               |                                 | `{ user }` |
 | GET    | `/api/readings?date=YYYY-MM-DD`              |                                 | `{ data: Reading[] }` in slot order |
@@ -200,12 +218,17 @@ All endpoints except register/login/logout need the session cookie. Errors look 
 | PUT    | `/api/readings/:id`                          | `{ date, slot, value }`         | `{ reading }` |
 | DELETE | `/api/readings/:id`                          |                                 | `204` |
 | GET    | `/api/reports/daily?date=YYYY-MM-DD`         |                                 | Report |
+| GET    | `/api/reports/weekly?date=YYYY-MM-DD`        | the 7 days ending on the date   | Report |
 | GET    | `/api/reports/month-to-date?date=YYYY-MM-DD` |                                 | Report |
 | GET    | `/api/reports/monthly?date=YYYY-MM-DD`       | the whole previous month        | Report |
 
 `slot` is one of `FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
 A Reading is `{ id, date, slot, slotLabel, value, createdAt, updatedAt }`.
-A Report is `{ type, range: { from, to }, count, stats: { count, highest, lowest, average } | null, readings }`.
+A Report is `{ type, range: { from, to }, count, stats: { count, highest, lowest, average } | null, readings, days, insights, distribution }`:
+
+- `days`: one row per day with readings, `{ date, count, highest, lowest, average }`, from a SQL `GROUP BY reading_date`.
+- `insights`: `{ highestReading, lowestReading, daysWithReadings, daysInRange }`. The highest/lowest reading includes its date and slot.
+- `distribution`: counts in neutral value bands (under 100, 100–139, 140–179, 180 and above).
 
 ### Validation order and messages
 
@@ -230,10 +253,12 @@ up rule 2.
 
 | | |
 |---|---|
-| Login ![](docs/screenshots/01-login.jpg) | Day view with all four slots ![](docs/screenshots/02-readings-day.jpg) |
-| Duplicate-slot error on edit ![](docs/screenshots/03-duplicate-slot-error.jpg) | Inline delete confirmation ![](docs/screenshots/04-delete-confirm.jpg) |
-| Daily report ![](docs/screenshots/05-report-daily.jpg) | Month-to-date report ![](docs/screenshots/06-report-month-to-date.jpg) |
-| Monthly (previous month) report ![](docs/screenshots/07-report-monthly.jpg) | Empty state ![](docs/screenshots/08-report-empty-state.jpg) |
+| Sign up ![](docs/screenshots/01-sign-up.jpg) | Login with inline validation ![](docs/screenshots/02-login-validation.jpg) |
+| Readings dashboard ![](docs/screenshots/03-readings-dashboard.jpg) | Duplicate-slot error in the form ![](docs/screenshots/04-duplicate-slot-error.jpg) |
+| Delete confirmation ![](docs/screenshots/05-delete-dialog.jpg) | Custom date picker ![](docs/screenshots/06-date-picker.png) |
+| Daily report ![](docs/screenshots/07-report-daily.jpg) | Weekly report ![](docs/screenshots/08-report-weekly.jpg) |
+| Month-to-date report ![](docs/screenshots/09-report-month-to-date.jpg) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.jpg) |
+| Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
 
 Screen recording (2–3 min): **_add link here_**
 
@@ -247,10 +272,13 @@ Screen recording (2–3 min): **_add link here_**
 - **Dates are calendar dates.** They're stored in a Postgres `DATE` column and exchanged as
   `YYYY-MM-DD`, so no time-of-day or time-zone shifting is involved.
 - **Cookie auth rather than bearer tokens.** The JWT lives in an HTTP-only, `SameSite=Lax` cookie
-  (Secure in production), so page scripts can't read it. It expires after 7 days. Logout clears the
-  cookie. There's no refresh token.
+  (Secure in production), so page scripts can't read it. After sign-up the session lasts 7 days.
+  At login, "Remember me" keeps you signed in for 30 days; without it the cookie ends when the
+  browser closes (and the token itself expires after a day). Logout clears the cookie. There's no
+  refresh token, and no forgot-password flow (so the UI doesn't show one).
 - **Slots.** The four slots are fixed, in the order Morning (fasting), After breakfast, After lunch,
-  After dinner. The time of day isn't stored, only the slot.
+  After dinner. The time of the measurement isn't stored, only the slot. The "logged" time shown on
+  cards is when the reading was saved (`created_at`).
 - **Editing.** Date, slot and value can all be edited, including on past dates. The same rules apply
   as when adding, and the reading being edited never conflicts with itself.
 - **Slot validation.** The brief has no message for a missing slot, so I added
@@ -261,26 +289,37 @@ Screen recording (2–3 min): **_add link here_**
 - **"Max 4 per day" can't be reached** while one-reading-per-slot is enforced, because a fifth reading
   always repeats a slot and fails rule 5 first. It's kept as a defensive check and covered by a unit
   test with a stubbed transaction.
-- **Reports.** The `date` query parameter defaults to today. "Monthly" is the whole calendar month
-  before the selected date's month (15 Jan → 1–31 Dec of the previous year). The average is
-  `round(sum / count × 10) / 10`. Aggregates come from a single SQL `COUNT/MIN/MAX/SUM` query.
+- **Reports.** The `date` query parameter defaults to today. "Weekly" is the 7 days ending on the
+  selected date. "Monthly" is the whole calendar month before the selected date's month
+  (15 Jan → 1–31 Dec of the previous year). Month-to-date, which the brief requires, stays as its own
+  tab. The average is `round(sum / count × 10) / 10`. Totals come from a single SQL
+  `COUNT/MIN/MAX/SUM` query and the per-day breakdown from a `GROUP BY`.
+- **Charts show real data only.** Day-based charts plot each day's average; days without readings
+  are skipped rather than drawn as zero. Every chart has a table view for screen readers.
+- **No clinical labels.** The distribution uses plain value ranges (under 100, 100–139, 140–179,
+  180+), not "normal / high". Clinical thresholds would need a sourced configuration. It's drawn as
+  ordered bars on a one-colour ramp rather than a donut, because ordered bands read more accurately
+  that way.
 - **Passwords.** At least 8 characters (bcrypt's 72-byte limit caps the maximum). Emails are trimmed
   and lowercased.
-- **Deleting** uses an inline "Delete this reading? Yes / No" prompt on the card instead of
-  `window.confirm`.
+- **Deleting** asks for confirmation in an in-app dialog rather than `window.confirm`.
+- **Illustrations** on the auth screens are hand-drawn SVGs (no stock photos or external images).
+  The Inter font loads from Google Fonts and falls back to the system font offline.
 
 ### Bonus tasks
 
-Done (two, as recommended):
+Done:
 
 1. **Pagination** on `GET /api/readings` (`?page=1&limit=20`, max 100), with a test.
 2. **Docker**: `docker-compose.yml` starting PostgreSQL with both databases. The file passes
    `docker compose config`. I didn't run the container on my machine; I developed against a local
    PostgreSQL.
+3. **Charts** (added with the UI redesign): Recharts line/area charts of real readings for every
+   report, plus a weekly report endpoint.
+4. **Frontend tests** beyond the two required: reading-form range/Clear/edit cases and the date
+   picker.
 
-I also added one more React Testing Library test for the reading form than required (range error).
-
-Not attempted: Recharts chart, Redis caching, BullMQ reminder job, doctor role.
+Not attempted: Redis caching, BullMQ reminder job, doctor role.
 
 ### What I'd improve with more time
 
@@ -290,5 +329,6 @@ Not attempted: Recharts chart, Redis caching, BullMQ reminder job, doctor role.
 - Rate-limit login and registration.
 - Add a doctor role that can view reports for assigned patients.
 - Add end-to-end tests (Playwright) for the full register → add → report → logout flow.
-- Add a line chart of the month's readings on the Reports page.
-- Add a dockerised API and client to `docker-compose.yml`, plus CI that runs both test suites.
+- Add a dockerised API and client to `docker-compose.yml`.
+- Self-host the font, and add a dark theme built from the same design tokens.
+- Store the measurement time separately from the save time.
