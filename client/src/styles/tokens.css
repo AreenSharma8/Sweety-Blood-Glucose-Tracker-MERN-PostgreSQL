@@ -1,0 +1,70 @@
+/* Design tokens: every colour, radius, shadow and spacing value used by the app. */
+:root {
+  /* brand */
+  --primary: #8f123d;
+  --primary-hover: #760f33;
+  --primary-dark: #54152f;
+  --rose: #d93670;
+  --pink-100: #fceaf1;
+  --pink-50: #fdf4f8;
+  --pink-200: #f7cfdd;
+
+  /* neutrals */
+  --bg: #f7f6f9;
+  --surface: #ffffff;
+  --text: #20202b;
+  --text-muted: #737582;
+  --text-faint: #a3a5b0;
+  --border: #ebe8ee;
+  --border-strong: #d9d5de;
+
+  /* status */
+  --success: #2f9e5b;
+  --success-soft: #e7f6ed;
+  --danger: #d0384c;
+  --danger-soft: #fdecee;
+  --warning: #e8a33d;
+  --warning-soft: #fdf3e3;
+
+  /* slot accents (soft backgrounds + icon colours) */
+  --slot-fasting-bg: #fff6e0;
+  --slot-fasting-fg: #e7a01f;
+  --slot-breakfast-bg: #fdeaf1;
+  --slot-breakfast-fg: #d93670;
+  --slot-lunch-bg: #fde9ec;
+  --slot-lunch-fg: #c0283f;
+  --slot-dinner-bg: #efeafd;
+  --slot-dinner-fg: #7c5ad8;
+
+  /* gradients (used sparingly: brand panels and sidebar) */
+  --gradient-brand: linear-gradient(160deg, #8f123d 0%, #6a1534 55%, #54152f 100%);
+  --gradient-sidebar: linear-gradient(180deg, #8f123d 0%, #6d1536 70%, #54152f 100%);
+
+  /* shape */
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --shadow-sm: 0 1px 2px rgba(32, 32, 43, 0.05);
+  --shadow: 0 1px 3px rgba(32, 32, 43, 0.06), 0 6px 16px rgba(32, 32, 43, 0.05);
+  --shadow-lg: 0 12px 32px rgba(84, 21, 47, 0.16);
+  --ring: 0 0 0 3px rgba(217, 54, 112, 0.18);
+
+  /* type */
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 1.875rem;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --t-fast: 120ms var(--ease);
+  --t: 180ms var(--ease);
+
+  /* layout */
+  --sidebar-w: 232px;
+}
