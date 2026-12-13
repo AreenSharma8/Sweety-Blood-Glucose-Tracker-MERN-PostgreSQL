@@ -76,3 +76,54 @@ test('month-to-date runs from the 1st of the month to the selected date', async 
   const res = await agent.get('/api/reports/month-to-date?date=2026-10-15');
   expect(res.body.stats).toEqual({ count: 2, highest: 110, lowest: 90, average: 100 });
 });
+
+describe('weekly report and breakdowns', () => {
+  test('covers the 7 days ending on the selected date with per-day averages, extremes and distribution', async () => {
+    const { agent, user } = await loggedInAgent();
+    await seed(user.id, [
+      ['2026-12-06', 'FASTING', 300], // day before the window: excluded
+      ['2026-12-07', 'FASTING', 92], // first day of the window
+      ['2026-12-07', 'AFTER_LUNCH', 151],
+      ['2026-12-11', 'AFTER_DINNER', 158],
+      ['2026-12-13', 'FASTING', 104], // selected date: last day
+      ['2026-12-13', 'AFTER_BREAKFAST', 185],
+      ['2026-12-14', 'FASTING', 500], // after the window: excluded
+    ]);
+
+    const res = await agent.get('/api/reports/weekly?date=2026-12-13');
+
+    expect(res.status).toBe(200);
+    expect(res.body.range).toEqual({ from: '2026-12-07', to: '2026-12-13' });
+    // (92 + 151 + 158 + 104 + 185) / 5 = 138
+    expect(res.body.stats).toEqual({ count: 5, highest: 185, lowest: 92, average: 138 });
+    expect(res.body.days).toEqual([
+      { date: '2026-12-07', count: 2, highest: 151, lowest: 92, average: 121.5 },
+      { date: '2026-12-11', count: 1, highest: 158, lowest: 158, average: 158 },
+      { date: '2026-12-13', count: 2, highest: 185, lowest: 104, average: 144.5 },
+    ]);
+    expect(res.body.insights).toMatchObject({
+      highestReading: { date: '2026-12-13', slot: 'AFTER_BREAKFAST', value: 185 },
+      lowestReading: { date: '2026-12-07', slot: 'FASTING', value: 92 },
+      daysWithReadings: 3,
+      daysInRange: 7,
+    });
+    expect(res.body.distribution.map((b) => [b.key, b.count])).toEqual([
+      ['under-100', 1],
+      ['100-139', 1],
+      ['140-179', 2],
+      ['180-plus', 1],
+    ]);
+  });
+
+  test('an empty range still returns an empty breakdown and a zeroed distribution', async () => {
+    const { agent } = await loggedInAgent();
+    const res = await agent.get('/api/reports/monthly?date=2026-12-13');
+    expect(res.body).toMatchObject({
+      range: { from: '2026-11-01', to: '2026-11-30' },
+      stats: null,
+      days: [],
+      insights: { highestReading: null, lowestReading: null, daysWithReadings: 0, daysInRange: 30 },
+    });
+    expect(res.body.distribution.every((b) => b.count === 0)).toBe(true);
+  });
+});
