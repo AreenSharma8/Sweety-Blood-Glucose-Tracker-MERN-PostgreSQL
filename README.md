@@ -143,12 +143,27 @@ Then set `DATABASE_URL` and `TEST_DATABASE_URL` in `server/.env` to point at the
 
 ### Option B: Docker (bonus)
 
+**Full stack** (PostgreSQL, Redis, migrations, API, nginx web server):
+
 ```bash
-docker compose up -d
+echo JWT_SECRET=<long random string> > .env     # project root; add SEED=true to load the demo accounts
+docker compose up -d --build
 ```
 
-This starts PostgreSQL 17 on **localhost:5434** with user/password `sweety`/`sweety`. It creates
-both `sweety` and `sweety_test`. Use these URLs in `server/.env`:
+Then open **http://localhost:8080**. nginx serves the React build and proxies `/api` to the API.
+The API image runs production dependencies only, as a non-root user, with a health check on
+`/api/ready` and graceful shutdown. Migrations run once in a separate `migrate` job before the
+API starts.
+
+**Backing services only** (for `npm run dev` on your machine):
+
+```bash
+docker compose up -d db redis
+```
+
+This starts PostgreSQL 17 on **localhost:5434** with user/password `sweety`/`sweety`, and Redis on
+**localhost:6379**. It creates both `sweety` and `sweety_test`. Use these URLs in `server/.env`
+(add `REDIS_URL=redis://localhost:6379` to turn on caching):
 
 ```
 DATABASE_URL="postgresql://sweety:sweety@localhost:5434/sweety?schema=public"
@@ -250,6 +265,10 @@ All variables are listed in [`.env.example`](.env.example). The server reads `se
 | `CLIENT_ORIGIN`     | Frontend origin allowed by CORS (default `http://localhost:5173`)       |
 | `TZ`                | Time zone that defines "today" (default `Asia/Kolkata`)                 |
 | `NODE_ENV`          | `development`, `test` or `production` (production sets a Secure cookie) |
+| `REDIS_URL`         | Redis for the report cache; empty = no cache (default)                  |
+| `CACHE_TTL_SECONDS` | Longest time a cached report lives (default 300)                        |
+| `COOKIE_SECURE`     | Override the Secure cookie flag (e.g. `false` for plain http)            |
+| `TRUST_PROXY`       | Number of reverse proxies in front of the API (1 behind nginx)          |
 
 ## API
 
@@ -379,9 +398,8 @@ Screen recording (2–3 min): **_add link here_**
 Done:
 
 1. **Pagination** on `GET /api/readings` (`?page=1&limit=20`, max 100), with a test.
-2. **Docker**: `docker-compose.yml` starting PostgreSQL with both databases. The file passes
-   `docker compose config`. I didn't run the container on my machine; I developed against a local
-   PostgreSQL.
+2. **Docker**: production images for the API (multi-stage, non-root, health check) and the web app
+   (nginx), plus a Compose stack with PostgreSQL, Redis and a migration job. CI builds the images.
 3. **Charts** (added with the UI redesign): Recharts line/area charts of real readings for every
    report, plus a weekly report endpoint.
 4. **Frontend tests** beyond the two required: reading-form range/Clear/edit cases and the date
@@ -391,17 +409,35 @@ Done:
    patients use, and a month Logbook with CSV export. Access is enforced on the server: unassigned patients return 404, and each role gets 403 on
    the other's endpoints.
 
-Not attempted: Redis caching, BullMQ reminder job.
+6. **Redis caching**: a read-through cache for report-style responses. Each patient's results live in
+   one Redis hash, which is deleted whenever that patient's readings change; the patient lists of
+   their doctors are cleared at the same time. Patient and doctor views share entries, and
+   authorization is never cached. Without Redis the app falls back to PostgreSQL. Responses carry
+   `X-Cache: HIT | MISS | BYPASS`, and `/api/health` reports the counters.
+
+Not attempted: BullMQ reminder job.
+
+### Performance testing
+
+`server/bench/` contains a repeatable benchmark: a 250k-reading dataset (200 patients, one doctor with
+50 patients) and an autocannon harness for latency (1 user), load (50 users) and stress (10 → 800
+users), sampling API and PostgreSQL CPU and memory:
+
+```bash
+cd server
+BENCH_DATABASE_URL=postgresql://…/sweety_bench npm run bench:seed
+BENCH_DATABASE_URL=… BENCH_PGDATA=<postgres data dir> npm run bench -- --label after --redis-url redis://localhost:6379 --redis-container sweety-redis
+```
 
 ### What I'd improve with more time
 
-- Cache report results in Redis and clear them when a reading changes.
+- Cache keys normalised by period (e.g. a monthly report keyed by month, not by day), larger Redis
+  memory and serving cached JSON without re-parsing. The benchmark showed these are the next wins.
 - Add a refresh-token flow (short-lived access token + rotating refresh token) and CSRF tokens for
   non-GET requests.
 - Rate-limit login and registration.
 - Let patients invite or approve their doctor from the app, and give doctors an admin screen to
   manage assignments (today the seed and a CLI script do this).
 - Add end-to-end tests (Playwright) for the full register → add → report → logout flow.
-- Add a dockerised API and client to `docker-compose.yml`.
 - Self-host the font, and add a dark theme built from the same design tokens.
 - Store the measurement time separately from the save time.
