@@ -13,10 +13,14 @@ const cookieOptions = {
   path: '/',
 };
 
-function setSession(res, user) {
-  res.cookie(config.cookieName, authService.signToken(user.id), {
+/**
+ * Persistent sessions get a cookie maxAge; otherwise the cookie is a browser-session
+ * cookie (no maxAge) and the token itself expires after a day.
+ */
+function setSession(res, user, { persistent = true, ttlSeconds = config.tokenTtlSeconds } = {}) {
+  res.cookie(config.cookieName, authService.signToken(user.id, ttlSeconds), {
     ...cookieOptions,
-    maxAge: config.tokenTtlSeconds * 1000,
+    ...(persistent ? { maxAge: ttlSeconds * 1000 } : {}),
   });
 }
 
@@ -28,7 +32,14 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   const user = await authService.login(req.body);
-  setSession(res, user);
+  const rememberMe = req.body?.rememberMe === true;
+  setSession(
+    res,
+    user,
+    rememberMe
+      ? { persistent: true, ttlSeconds: config.rememberMeTtlSeconds }
+      : { persistent: false, ttlSeconds: config.sessionTtlSeconds },
+  );
   res.json({ user });
 });
 

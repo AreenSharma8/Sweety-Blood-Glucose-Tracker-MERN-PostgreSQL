@@ -15,14 +15,16 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const data = await api.post('/auth/login', { email, password });
+  const login = useCallback(async (email, password, rememberMe = false) => {
+    const data = await api.post('/auth/login', { email, password, rememberMe });
     setUser(data.user);
+    return data.user;
   }, []);
 
   const register = useCallback(async (name, email, password) => {
     const data = await api.post('/auth/register', { name, email, password });
     setUser(data.user);
+    return data.user;
   }, []);
 
   const logout = useCallback(async () => {

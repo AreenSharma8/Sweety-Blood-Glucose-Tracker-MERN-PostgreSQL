@@ -16,7 +16,9 @@ const config = {
   timeZone: process.env.TZ || 'Asia/Kolkata',
   isProduction: process.env.NODE_ENV === 'production',
   cookieName: 'sweety_token',
-  tokenTtlSeconds: 7 * 24 * 60 * 60,
+  tokenTtlSeconds: 7 * 24 * 60 * 60, // after sign-up
+  rememberMeTtlSeconds: 30 * 24 * 60 * 60, // login with "Remember me"
+  sessionTtlSeconds: 24 * 60 * 60, // login without it (cookie also ends with the browser session)
 };
 
 if (!config.jwtSecret) {

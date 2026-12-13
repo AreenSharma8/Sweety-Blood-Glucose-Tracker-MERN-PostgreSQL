@@ -27,7 +27,7 @@ describe('ReadingForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add reading' }));
 
     expect(onSubmit).toHaveBeenCalledWith({ date: '2026-10-15', slot: 'AFTER_LUNCH', value: '145' });
-    const error = await screen.findByText(message);
+    const error = (await screen.findByText(message)).closest('p');
     expect(error).toHaveAttribute('id', 'reading-slot-error');
     expect(screen.getByLabelText('Time slot')).toHaveAttribute('aria-describedby', 'reading-slot-error');
   });
@@ -41,7 +41,7 @@ describe('ReadingForm', () => {
     await userEvent.type(screen.getByLabelText('Glucose (mg/dl)'), '900');
     await userEvent.click(screen.getByRole('button', { name: 'Add reading' }));
 
-    expect(await screen.findByText('Value must be between 40 and 600 mg/dl.')).toHaveAttribute(
+    expect((await screen.findByText('Value must be between 40 and 600 mg/dl.')).closest('p')).toHaveAttribute(
       'id',
       'reading-value-error',
     );

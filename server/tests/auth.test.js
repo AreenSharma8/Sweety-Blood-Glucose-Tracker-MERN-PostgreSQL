@@ -45,6 +45,17 @@ describe('POST /api/auth/login', () => {
     expect(bad.headers['set-cookie']).toBeUndefined();
   });
 
+  test('"Remember me" sets a persistent cookie; without it the cookie ends with the browser session', async () => {
+    await request(app).post('/api/auth/register').send(newUser);
+    const creds = { email: 'asha@example.com', password: 'secret123' };
+
+    const remembered = await request(app).post('/api/auth/login').send({ ...creds, rememberMe: true });
+    expect(remembered.headers['set-cookie'][0]).toMatch(/Max-Age=2592000/); // 30 days
+
+    const sessionOnly = await request(app).post('/api/auth/login').send(creds);
+    expect(sessionOnly.headers['set-cookie'][0]).not.toMatch(/Max-Age|Expires/i);
+  });
+
   test('protected routes reject requests without a session', async () => {
     const res = await request(app).get('/api/auth/me');
     expect(res.status).toBe(401);

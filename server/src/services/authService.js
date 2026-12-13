@@ -64,7 +64,8 @@ async function getUserById(id) {
   return user ? toPublicUser(user) : null;
 }
 
-const signToken = (userId) => jwt.sign({ sub: userId }, config.jwtSecret, { expiresIn: config.tokenTtlSeconds });
+const signToken = (userId, ttlSeconds = config.tokenTtlSeconds) =>
+  jwt.sign({ sub: userId }, config.jwtSecret, { expiresIn: ttlSeconds });
 
 function verifyToken(token) {
   try {
