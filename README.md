@@ -26,7 +26,7 @@ and monthly reports with trend charts.
 | Frontend | React 19, Vite, React Router, Recharts, lucide-react icons, plain CSS |
 | Tests    | Jest + Supertest (server), Vitest + React Testing Library (client)    |
 
-![Readings dashboard](docs/screenshots/03-readings-dashboard.jpg)
+![Readings dashboard](docs/screenshots/03-readings-dashboard.png)
 
 ---
 
@@ -331,16 +331,21 @@ up rule 2.
 
 ## Screenshots and recording
 
+Captured from the Docker build (`http://localhost:8080`) with the seeded demo data.
+
 | | |
 |---|---|
-| Sign up ![](docs/screenshots/01-sign-up.jpg) | Login with inline validation ![](docs/screenshots/02-login-validation.jpg) |
-| Readings dashboard ![](docs/screenshots/03-readings-dashboard.jpg) | Duplicate-slot error in the form ![](docs/screenshots/04-duplicate-slot-error.jpg) |
-| Delete confirmation ![](docs/screenshots/05-delete-dialog.jpg) | Custom date picker ![](docs/screenshots/06-date-picker.png) |
-| Daily report ![](docs/screenshots/07-report-daily.jpg) | Weekly report ![](docs/screenshots/08-report-weekly.jpg) |
-| Month-to-date report ![](docs/screenshots/09-report-month-to-date.jpg) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.jpg) |
-| Doctor: patient list ![](docs/screenshots/14-doctor-patients.jpg) | Doctor: patient overview ![](docs/screenshots/15-doctor-overview.jpg) |
-| Doctor: month logbook with CSV download ![](docs/screenshots/16-doctor-logbook.jpg) | |
-| Empty state ![](docs/screenshots/11-report-empty-state.jpg) | Mobile (full day shows the 4-per-day message) ![](docs/screenshots/12-mobile-readings.jpg) ![](docs/screenshots/13-mobile-reports.jpg) |
+| Sign up ![](docs/screenshots/01-sign-up.png) | Login with inline validation ![](docs/screenshots/02-login-validation.png) |
+| Readings dashboard (a full day shows the 4-per-day message) ![](docs/screenshots/03-readings-dashboard.png) | Duplicate-slot error when editing ![](docs/screenshots/04-duplicate-slot-error.png) |
+| Delete confirmation ![](docs/screenshots/05-delete-dialog.png) | Custom date picker (future days disabled) ![](docs/screenshots/06-date-picker.png) |
+| Daily report ![](docs/screenshots/07-report-daily.png) | Weekly report ![](docs/screenshots/08-report-weekly.png) |
+| Month-to-date report ![](docs/screenshots/09-report-month-to-date.png) | Monthly report with distribution ![](docs/screenshots/10-report-monthly.png) |
+| Empty state ![](docs/screenshots/11-report-empty-state.png) | Doctor: patient list with search and sort (53 patients) ![](docs/screenshots/14-doctor-patients.png) |
+| Doctor: patient overview ![](docs/screenshots/15-doctor-overview.png) | Doctor: month logbook with CSV download ![](docs/screenshots/16-doctor-logbook.png) |
+
+| Mobile: login | Mobile: readings | Mobile: reports |
+|---|---|---|
+| ![](docs/screenshots/17-mobile-login.png) | ![](docs/screenshots/12-mobile-readings.png) | ![](docs/screenshots/13-mobile-reports.png) |
 
 Screen recording (2–3 min): **_add link here_**
 
