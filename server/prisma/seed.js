@@ -1,8 +1,9 @@
 /**
- * Seeds demo data:
- *   - Demo Patient     demo@sweety.test / Demo@12345        45 days of readings
- *   - Second Patient   second.patient@sweety.test / Demo@12345   20 days of readings
- *   - Dr. Demo Doctor  doctor@sweety.test / Doctor@12345    both patients assigned (read-only)
+ * Seeds demo data (all names are fictional):
+ *   - Ananya Iyer     demo@sweety.test / Demo@12345          45 days, steady readings
+ *   - Rahul Verma     rahul.verma@sweety.test / Demo@12345   60 days, higher after meals
+ *   - Meera Nair      meera.nair@sweety.test / Demo@12345    30 days, lower values, irregular logging
+ *   - Dr. Kavita Rao  doctor@sweety.test / Doctor@12345      all three patients assigned (read-only)
  * Idempotent: re-running resets these users' passwords and replaces only their readings.
  *
  *   npm run db:seed      (or: npx prisma db seed)
@@ -13,13 +14,30 @@ const { BCRYPT_ROUNDS } = require('../src/services/authService');
 const { todayIso, addDays, toDbDate } = require('../src/lib/dates');
 const { SLOT_KEYS } = require('../src/lib/slots');
 
-const PATIENTS = [
-  { email: 'demo@sweety.test', password: 'Demo@12345', name: 'Demo Patient', days: 45, seed: 42 },
-  { email: 'second.patient@sweety.test', password: 'Demo@12345', name: 'Second Patient', days: 20, seed: 7 },
-];
-const DOCTOR = { email: 'doctor@sweety.test', password: 'Doctor@12345', name: 'Dr. Demo Doctor' };
+// Typical ranges per slot (mg/dl) for each demo profile, all inside 40-600.
+const PROFILES = {
+  steady: { skip: 0.12, ranges: null }, // uses RANGES below
+  postMealHigh: {
+    skip: 0.1,
+    ranges: { FASTING: [95, 150], AFTER_BREAKFAST: [140, 235], AFTER_LUNCH: [150, 245], AFTER_DINNER: [135, 230] },
+  },
+  lowIrregular: {
+    skip: 0.4,
+    ranges: { FASTING: [72, 112], AFTER_BREAKFAST: [95, 160], AFTER_LUNCH: [100, 165], AFTER_DINNER: [92, 155] },
+  },
+};
 
-// Typical ranges per slot (mg/dl), all inside 70-220.
+const PATIENTS = [
+  { email: 'demo@sweety.test', password: 'Demo@12345', name: 'Ananya Iyer', days: 45, seed: 42, profile: 'steady' },
+  { email: 'rahul.verma@sweety.test', password: 'Demo@12345', name: 'Rahul Verma', days: 60, seed: 7, profile: 'postMealHigh' },
+  { email: 'meera.nair@sweety.test', password: 'Demo@12345', name: 'Meera Nair', days: 30, seed: 99, profile: 'lowIrregular' },
+];
+const DOCTOR = { email: 'doctor@sweety.test', password: 'Doctor@12345', name: 'Dr. Kavita Rao' };
+
+// Demo accounts created by earlier versions of this seed; removed so they don't linger.
+const RETIRED_DEMO_EMAILS = ['second.patient@sweety.test'];
+
+// Default ranges per slot (mg/dl) for the 'steady' profile.
 const RANGES = {
   FASTING: [78, 135],
   AFTER_BREAKFAST: [110, 205],
@@ -53,15 +71,16 @@ async function upsertUser({ email, password, name }, role) {
 }
 
 /** Realistic readings for the previous `days` days (deterministic per seed). */
-function generateReadings(userId, days, seed) {
+function generateReadings(userId, days, seed, profile = PROFILES.steady) {
   const random = mulberry32(seed);
+  const ranges = profile.ranges ?? RANGES;
   const today = todayIso();
   const readings = [];
   for (let daysAgo = days; daysAgo >= 1; daysAgo -= 1) {
     const date = addDays(today, -daysAgo);
     for (const slot of SLOT_KEYS) {
-      if (random() < 0.12) continue; // a missed reading now and then
-      const [min, max] = RANGES[slot];
+      if (random() < profile.skip) continue; // a missed reading now and then
+      const [min, max] = ranges[slot];
       const value = Math.round(min + random() * (max - min));
       const minutes = LOGGED_AT[slot] + Math.round(random() * 40) - IST_OFFSET_MINUTES;
       const loggedAt = new Date(toDbDate(date).getTime() + minutes * 60_000);
@@ -79,11 +98,12 @@ function generateReadings(userId, days, seed) {
 }
 
 async function main() {
+  await prisma.user.deleteMany({ where: { email: { in: RETIRED_DEMO_EMAILS } } });
   const doctor = await upsertUser(DOCTOR, 'DOCTOR');
 
   for (const p of PATIENTS) {
     const user = await upsertUser(p, 'PATIENT');
-    const readings = generateReadings(user.id, p.days, p.seed);
+    const readings = generateReadings(user.id, p.days, p.seed, PROFILES[p.profile]);
     await prisma.$transaction([
       prisma.reading.deleteMany({ where: { userId: user.id } }),
       prisma.reading.createMany({ data: readings }),

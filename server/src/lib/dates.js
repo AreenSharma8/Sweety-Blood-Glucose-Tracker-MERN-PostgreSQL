@@ -43,4 +43,30 @@ function previousMonthRange(iso) {
   return { from: `${year}-${pad(month)}-01`, to: `${year}-${pad(month)}-${pad(lastDay)}` };
 }
 
-module.exports = { isValidIsoDate, todayIso, toDbDate, fromDbDate, addDays, startOfMonth, previousMonthRange };
+/** 'YYYY-MM' -> { from: 'YYYY-MM-01', to: last day of that month }, or null if malformed. */
+function monthRange(ym) {
+  if (typeof ym !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
+  const year = Number(ym.slice(0, 4));
+  const month = Number(ym.slice(5, 7));
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { from: `${ym}-01`, to: `${ym}-${pad(lastDay)}` };
+}
+
+/** Every date from `from` to `to`, inclusive. */
+function eachDay(from, to) {
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+module.exports = {
+  isValidIsoDate,
+  todayIso,
+  toDbDate,
+  fromDbDate,
+  addDays,
+  startOfMonth,
+  previousMonthRange,
+  monthRange,
+  eachDay,
+};

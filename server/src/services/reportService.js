@@ -10,7 +10,10 @@ const {
   addDays,
   startOfMonth,
   previousMonthRange,
+  monthRange,
+  eachDay,
 } = require('../lib/dates');
+const { SLOTS } = require('../lib/slots');
 
 const RANGES = {
   daily: (date) => ({ from: date, to: date }),
@@ -125,4 +128,135 @@ async function buildReport(userId, type, date = todayIso()) {
   };
 }
 
-module.exports = { buildReport, RANGES, BANDS };
+/* ---------- doctor-facing reports ---------- */
+
+const SUMMARY_PERIODS = [7, 30, 90];
+
+const statsFrom = (agg) =>
+  agg._count._all === 0
+    ? null
+    : {
+        count: agg._count._all,
+        highest: agg._max.valueMgDl,
+        lowest: agg._min.valueMgDl,
+        average: roundTo1(agg._sum.valueMgDl / agg._count._all),
+      };
+
+const aggregateFields = {
+  _count: { _all: true },
+  _min: { valueMgDl: true },
+  _max: { valueMgDl: true },
+  _sum: { valueMgDl: true },
+};
+
+const rangeWhere = (userId, { from, to }) => ({
+  userId,
+  readingDate: { gte: toDbDate(from), lte: toDbDate(to) },
+});
+
+/**
+ * Overview for the `days` days ending on `date`: totals, change against the
+ * previous period of the same length, per-slot statistics, logging consistency
+ * and daily averages. Everything is aggregated in SQL.
+ */
+async function buildSummary(userId, { date = todayIso(), days = 30 } = {}) {
+  if (!isValidIsoDate(date)) throw badRequest({ date: MESSAGES.dateInvalid });
+  const period = Number(days);
+  if (!SUMMARY_PERIODS.includes(period)) throw badRequest({ days: 'Choose 7, 30 or 90 days.' });
+
+  const range = { from: addDays(date, -(period - 1)), to: date };
+  const previousRange = { from: addDays(range.from, -period), to: addDays(range.from, -1) };
+
+  const [current, previous, bySlotRows, perDay] = await Promise.all([
+    prisma.reading.aggregate({ where: rangeWhere(userId, range), ...aggregateFields }),
+    prisma.reading.aggregate({ where: rangeWhere(userId, previousRange), ...aggregateFields }),
+    prisma.reading.groupBy({ by: ['slot'], where: rangeWhere(userId, range), ...aggregateFields }),
+    prisma.reading.groupBy({
+      by: ['readingDate'],
+      where: rangeWhere(userId, range),
+      ...aggregateFields,
+      orderBy: { readingDate: 'asc' },
+    }),
+  ]);
+
+  const stats = statsFrom(current);
+  const previousStats = statsFrom(previous);
+  const slotRows = Object.fromEntries(bySlotRows.map((r) => [r.slot, r]));
+
+  const bySlot = SLOTS.map(({ key, label }) => {
+    const row = slotRows[key];
+    const slotStats = row ? statsFrom(row) : null;
+    return { slot: key, slotLabel: label, expected: period, missed: period - (slotStats?.count ?? 0), stats: slotStats };
+  });
+
+  const dayRows = perDay.map((d) => ({ date: fromDbDate(d.readingDate), ...statsFrom(d) }));
+  const recorded = stats?.count ?? 0;
+  const expected = period * SLOTS.length;
+
+  return {
+    days: period,
+    range,
+    previousRange,
+    stats,
+    previousStats,
+    change: stats && previousStats ? roundTo1(stats.average - previousStats.average) : null,
+    bySlot,
+    consistency: {
+      recorded,
+      expected,
+      percent: Math.round((recorded / expected) * 100),
+      daysWithReadings: dayRows.length,
+      completeDays: dayRows.filter((d) => d.count === SLOTS.length).length,
+      daysInRange: period,
+    },
+    daily: dayRows,
+  };
+}
+
+/**
+ * Month logbook: one row per day (up to today) with the value for each slot,
+ * plus per-slot and overall statistics for the month.
+ */
+async function buildLogbook(userId, month = todayIso().slice(0, 7)) {
+  const full = monthRange(month);
+  if (!full) throw badRequest({ month: 'Please choose a valid month.' });
+  const today = todayIso();
+  const range = { from: full.from, to: full.to < today ? full.to : today };
+  if (range.from > range.to) return { month, range: full, rows: [], stats: null, bySlot: [] };
+
+  const where = rangeWhere(userId, range);
+  const [readings, agg, bySlotRows] = await Promise.all([
+    prisma.reading.findMany({ where, orderBy: [{ readingDate: 'asc' }, { slot: 'asc' }] }),
+    prisma.reading.aggregate({ where, ...aggregateFields }),
+    prisma.reading.groupBy({ by: ['slot'], where, ...aggregateFields }),
+  ]);
+
+  const byDate = {};
+  for (const r of readings) (byDate[fromDbDate(r.readingDate)] ??= {})[r.slot] = r.valueMgDl;
+
+  const rows = eachDay(range.from, range.to).map((date) => {
+    const values = byDate[date] ?? {};
+    const present = SLOTS.map((s) => values[s.key]).filter((v) => v != null);
+    return {
+      date,
+      values: Object.fromEntries(SLOTS.map((s) => [s.key, values[s.key] ?? null])),
+      count: present.length,
+      average: present.length ? roundTo1(present.reduce((a, b) => a + b, 0) / present.length) : null,
+    };
+  });
+
+  const slotRows = Object.fromEntries(bySlotRows.map((r) => [r.slot, r]));
+  return {
+    month,
+    range,
+    rows,
+    stats: statsFrom(agg),
+    bySlot: SLOTS.map(({ key, label }) => ({
+      slot: key,
+      slotLabel: label,
+      stats: slotRows[key] ? statsFrom(slotRows[key]) : null,
+    })),
+  };
+}
+
+module.exports = { buildReport, buildSummary, buildLogbook, RANGES, BANDS, SUMMARY_PERIODS };
