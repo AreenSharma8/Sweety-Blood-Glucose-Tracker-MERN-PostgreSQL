@@ -408,7 +408,7 @@ Captured from the Docker build (`http://localhost:8080`) with the seeded demo da
 |---|---|---|
 | ![](docs/screenshots/17-mobile-login.png) | ![](docs/screenshots/12-mobile-readings.png) | ![](docs/screenshots/13-mobile-reports.png) |
 
-Screen recording (2–3 min): **_add link here_**
+**Screen recording (2 min 52 s, voice-over and captions):** [watch on Google Drive](https://drive.google.com/file/d/1DqOEYr5l89nENsvEvKkQbwiE5m99HXe-/view?usp=sharing)
 
 ## Notes
 
