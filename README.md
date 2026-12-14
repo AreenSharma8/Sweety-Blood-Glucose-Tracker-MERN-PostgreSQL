@@ -25,6 +25,7 @@ and monthly reports with trend charts.
 | API      | Node.js 20+, Express 5, Prisma 6, PostgreSQL, bcrypt, JWT, Zod        |
 | Frontend | React 19, Vite, React Router, Recharts, lucide-react icons, plain CSS |
 | Tests    | Jest + Supertest (server), Vitest + React Testing Library (client)    |
+| Infra    | Docker Compose, nginx, Redis (report cache), GitHub Actions CI        |
 
 ![Readings dashboard](docs/screenshots/03-readings-dashboard.png)
 
@@ -32,18 +33,83 @@ and monthly reports with trend charts.
 
 ## Contents
 
+- [Quick start (Docker)](#quick-start-docker)
+- [Demo logins](#demo-logins)
 - [Assignment checklist](#assignment-checklist)
 - [Project structure](#project-structure)
-- [Prerequisites](#prerequisites)
-- [Install](#install)
-- [Database setup](#database-setup)
-- [Run the server](#run-the-server)
-- [Run the client](#run-the-client)
+- [Local development (without Docker)](#local-development-without-docker)
+  - [Prerequisites](#prerequisites) · [Install](#install) · [Database setup](#database-setup) ·
+    [Run the server](#run-the-server) · [Run the client](#run-the-client)
 - [Run the tests](#run-the-tests)
 - [Environment variables](#environment-variables)
 - [API](#api)
 - [Screenshots and recording](#screenshots-and-recording)
-- [Notes](#notes)
+- [Notes](#notes) (assumptions, [bonus tasks](#bonus-tasks), performance, improvements)
+
+## Quick start (Docker)
+
+The fastest way to run everything (PostgreSQL, Redis, the API and the web app) is Docker. You
+only need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Git.
+
+**1. Clone the repository**
+
+```bash
+git clone https://github.com/AreenSharma8/Sweety-Blood-Glucose-Tracker-MERN-PostgreSQL.git sweety
+cd sweety
+```
+
+**2. Create a `.env` file in the project root** with a JWT secret and `SEED=true` (which loads
+the demo accounts below).
+
+Windows PowerShell:
+
+```powershell
+Set-Content -Path .env -Encoding ascii -Value "JWT_SECRET=$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))", "SEED=true"
+```
+
+macOS / Linux / Git Bash:
+
+```bash
+printf 'JWT_SECRET=%s\nSEED=true\n' "$(openssl rand -hex 32)" > .env
+```
+
+> Don't create it with `echo … > .env` in Windows PowerShell 5.1: that writes UTF-16, and Docker
+> Compose then fails with "unexpected character" when it reads the file.
+
+**3. Build and start the stack** (the first build takes a few minutes)
+
+```bash
+docker compose up -d --build
+docker compose ps        # wait until api and web show "healthy"
+```
+
+**4. Open http://localhost:8080** and log in with one of the [demo logins](#demo-logins).
+
+| Command | What it does |
+| ------- | ------------ |
+| `docker compose logs -f api` | Follow the API logs |
+| `docker compose down` | Stop everything; the database is kept |
+| `docker compose down -v` | Stop and delete the database (next start re-creates it) |
+
+With `SEED=true` the demo accounts and their readings are reloaded on every start. Set
+`SEED=false` in `.env` after the first run if you want your own changes to the demo accounts to
+survive a restart. Ports used: 8080 (web), 5434 (PostgreSQL), 6379 (Redis).
+
+## Demo logins
+
+Created by the seed script (`server/prisma/seed.js`), both in Docker (`SEED=true`) and locally
+(`npm run db:seed`). All names are fictional.
+
+| Role | Email | Password | What you'll see |
+| ---- | ----- | -------- | --------------- |
+| Patient | **demo@sweety.test** (Ananya Iyer) | **Demo@12345** | 45 days of steady readings |
+| Patient | rahul.verma@sweety.test (Rahul Verma) | Demo@12345 | 60 days, higher after meals |
+| Patient | meera.nair@sweety.test (Meera Nair) | Demo@12345 | 30 days, lower values, irregular logging |
+| Patient | firstname.lastname@sweety.test, e.g. aarav.sharma@sweety.test | Demo@12345 | 50 more patients: 21–90 days in six patterns; 6 stopped logging about a week ago, 2 have no readings yet |
+| Doctor | **doctor@sweety.test** (Dr. Kavita Rao) | **Doctor@12345** | All 53 patients assigned (read-only) |
+
+That is 53 patients and about 7,500 readings. Readings stop at yesterday, so today is free for
+adding a reading live. You can also sign up with any email: new accounts are always patients.
 
 ## Assignment checklist
 
@@ -64,15 +130,16 @@ How each point in the brief maps to the code and tests.
 | Daily / Month-to-date / Monthly (previous month) ranges | same; 15 Oct 2026 → 15 Oct, 1–15 Oct, 1–30 Sep | `reports.test.js` (incl. January and leap year) |
 | Friendly empty state | Reports page empty state | `reports.test.js` (`stats: null`) |
 | Daily report lists each reading with its slot | Daily tab "Readings for …" list | `reports.test.js` (slot order) |
-| Bonus: pagination, charts, Docker (PostgreSQL), RTL form tests, doctor role | see [Bonus tasks](#bonus-tasks) | `pagination.test.js`, `doctor.test.js`, client tests |
-| Public repo with regular commits | GitHub, 30+ commits | CI runs both test suites on every push |
+| Bonus: pagination, charts, Docker, RTL form tests, Redis caching, doctor role | see [Bonus tasks](#bonus-tasks) | `pagination.test.js`, `doctor.test.js`, `cache.test.js`, client tests |
+| Public repo with regular commits | [GitHub](https://github.com/AreenSharma8/Sweety-Blood-Glucose-Tracker-MERN-PostgreSQL), 40+ commits | CI runs both test suites and builds the Docker images on every push |
 | README, `.env.example`, seed script, screenshots, Notes | this file, [`.env.example`](.env.example), `server/prisma/seed.js`, [screenshots](#screenshots-and-recording), [Notes](#notes) | |
 
 ## Project structure
 
 ```
 .
-├── client/                    React + Vite frontend
+├── .github/workflows/ci.yml   CI: server tests (PostgreSQL + Redis), client tests and build, Docker builds
+├── client/                    React + Vite frontend; Dockerfile + nginx.conf for the production image
 │   └── src/
 │       ├── auth/              AuthContext (session from /api/auth/me)
 │       ├── components/
@@ -87,32 +154,41 @@ How each point in the brief maps to the code and tests.
 │       ├── pages/             LoginPage, RegisterPage, ReadingsPage, ReportsPage, PatientsPage
 │       │   └── doctor/        PatientLayout, PatientOverviewPage, PatientReportsTab, PatientLogbookPage
 │       └── styles/            tokens, base, auth, calendar, dashboard, reports, responsive
-├── server/                    Express API
+├── server/                    Express API; Dockerfile (multi-stage, non-root)
+│   ├── bench/                 benchmark dataset and load-test harness
 │   ├── prisma/                schema.prisma, migrations, seed.js
 │   ├── scripts/               setup-test-db.js, assign-patient.js
 │   ├── src/
-│   │   ├── lib/               dates, slots, messages, validation helpers, HttpError
+│   │   ├── lib/               dates, slots, messages, validation helpers, HttpError, Redis cache
 │   │   ├── middleware/        requireAuth, requireRole, errorHandler
 │   │   ├── routes/            auth, readings, reports, doctor
 │   │   └── services/          authService, readingService, reportService, doctorService
 │   └── tests/                 Jest + Supertest suites
-├── docs/screenshots/
-├── docker-compose.yml         PostgreSQL (bonus)
-└── .env.example
+├── docker/                    init script that creates the test database
+├── docs/brand/                logo
+├── docs/screenshots/          README screenshots
+├── docker-compose.yml         PostgreSQL, Redis, migration job, API and web (bonus)
+└── .env.example               every environment variable, documented
 ```
 
 Routes stay thin. Validation and business rules live in `server/src/services`, and every query
 is scoped to `req.user.id`.
 
-## Prerequisites
+## Local development (without Docker)
+
+Use this to run the API and the React dev server on your machine with hot reload. The database can
+still come from Docker ([Option B](#option-b-docker-bonus)).
+
+### Prerequisites
 
 - Node.js 20 or newer (tested on Node 24)
 - PostgreSQL 14 or newer, installed locally **or** run through Docker (see below)
+- Redis is optional (it turns on the report cache)
 
-## Install
+### Install
 
 ```bash
-git clone <this-repo-url> sweety
+git clone https://github.com/AreenSharma8/Sweety-Blood-Glucose-Tracker-MERN-PostgreSQL.git sweety
 cd sweety
 
 cd server
@@ -126,15 +202,16 @@ cd ..
 > `@prisma/client`, `@prisma/engines`) are listed under `allowScripts` in `server/package.json`.
 > bcrypt ships prebuilt binaries, so it does not need its build script.
 
-Create the server's env file from the example and edit it:
+Create the server's env file from the example, then set `DATABASE_URL` and `TEST_DATABASE_URL`
+(the other values work as they are):
 
 ```bash
 cp .env.example server/.env          # PowerShell: Copy-Item .env.example server/.env
 ```
 
-## Database setup
+### Database setup
 
-### Option A: local PostgreSQL
+#### Option A: local PostgreSQL
 
 ```bash
 createdb -U postgres sweety
@@ -143,17 +220,10 @@ createdb -U postgres sweety_test
 
 Then set `DATABASE_URL` and `TEST_DATABASE_URL` in `server/.env` to point at them.
 
-### Option B: Docker (bonus)
+#### Option B: Docker (bonus)
 
-**Full stack** (PostgreSQL, Redis, migrations, API, nginx web server):
-
-```bash
-echo JWT_SECRET=<long random string> > .env     # project root; add SEED=true to load the demo accounts
-docker compose up -d --build
-```
-
-Then open **http://localhost:8080**. nginx serves the React build and proxies `/api` to the API.
-The API image runs production dependencies only, as a non-root user, with a health check on
+**Full stack**: see [Quick start (Docker)](#quick-start-docker). nginx serves the React build and
+proxies `/api` to the API. The API image runs production dependencies only, as a non-root user, with a health check on
 `/api/ready` and graceful shutdown. It runs `WEB_CONCURRENCY` worker processes (2 by default)
 with a 384 MB heap each, inside a 1.5 GB container limit; Redis is capped at 512 MB (640 MB container). Migrations run once in a separate `migrate` job before the
 API starts.
@@ -173,7 +243,7 @@ DATABASE_URL="postgresql://sweety:sweety@localhost:5434/sweety?schema=public"
 TEST_DATABASE_URL="postgresql://sweety:sweety@localhost:5434/sweety_test?schema=public"
 ```
 
-### Migrate and seed
+#### Migrate and seed
 
 ```bash
 cd server
@@ -182,17 +252,7 @@ npm run db:seed               # demo patients, demo doctor and their readings
 npm run test:db:setup         # apply migrations to the test database
 ```
 
-The seed creates these demo accounts:
-
-| Account | Email / password | What it has |
-| ------- | ---------------- | ----------- |
-| Ananya Iyer (patient) | **demo@sweety.test / Demo@12345** | 45 days, steady readings |
-| Rahul Verma (patient) | rahul.verma@sweety.test / Demo@12345 | 60 days, higher after meals |
-| Meera Nair (patient) | meera.nair@sweety.test / Demo@12345 | 30 days, lower values, irregular logging |
-| 50 more patients | firstname.lastname@sweety.test / Demo@12345 (e.g. aarav.sharma@sweety.test) | 21–90 days in six patterns (steady, high after meals, well controlled, low and irregular, high fasting, occasional logging); 6 stopped logging about a week ago, 2 have no readings yet |
-| Dr. Kavita Rao (doctor) | **doctor@sweety.test / Doctor@12345** | all 53 patients assigned (read-only) |
-
-That is 53 patients and about 7,500 readings in total. All names are fictional.
+The seed creates the [demo logins](#demo-logins).
 
 Readings are realistic and follow a different pattern for each patient, with at most one reading
 per slot per day and some missed slots. Each reading gets a realistic logged time for its slot (around 7:45 am, 10:15 am,
@@ -209,7 +269,7 @@ npm run doctor:assign -- doctor@sweety.test someone@example.com --remove   # una
 npm run doctor:assign -- new.doctor@example.com someone@example.com --promote  # make the first account a doctor, then assign
 ```
 
-## Run the server
+### Run the server
 
 ```bash
 cd server
@@ -220,7 +280,7 @@ npm start
 
 Health check: `GET http://localhost:4000/api/health`.
 
-## Run the client
+### Run the client
 
 ```bash
 cd client
@@ -230,7 +290,7 @@ npm run dev        # http://localhost:5173
 Vite proxies `/api` to `http://localhost:4000`, so the auth cookie is same-origin. If the API runs
 elsewhere, set `VITE_API_PROXY` before starting Vite.
 
-Open http://localhost:5173 and log in with the demo account, or create a new one.
+Open http://localhost:5173 and log in with one of the [demo logins](#demo-logins), or create a new account.
 
 ## Run the tests
 
@@ -243,7 +303,8 @@ cd ../client
 npm test                # Vitest + React Testing Library
 ```
 
-What the tests cover:
+48 server tests and 24 client tests. One server test uses a real Redis and runs only when
+`REDIS_TEST_URL` is set (CI sets it). What the tests cover:
 
 | Area           | Tests                                                                                              |
 | -------------- | -------------------------------------------------------------------------------------------------- |
@@ -401,7 +462,7 @@ Screen recording (2–3 min): **_add link here_**
   logged. It never labels values or changes as good or bad, because that would need clinically
   configured targets for each patient.
 - **Illustrations** on the auth screens are hand-drawn SVGs (no stock photos or external images).
-  The Inter font loads from Google Fonts and falls back to the system font offline.
+  The Inter and Nunito fonts load from Google Fonts and fall back to system fonts offline.
 
 ### Bonus tasks
 
