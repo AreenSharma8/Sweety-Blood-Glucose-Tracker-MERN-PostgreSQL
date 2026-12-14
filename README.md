@@ -27,7 +27,7 @@ and monthly reports with trend charts.
 | Tests    | Jest + Supertest (server), Vitest + React Testing Library (client)    |
 | Infra    | Docker Compose, nginx, Redis (report cache), GitHub Actions CI        |
 
-![Readings dashboard](docs/screenshots/03-readings-dashboard.png)
+<p align="center"><a href="https://drive.google.com/file/d/1DqOEYr5l89nENsvEvKkQbwiE5m99HXe-/view?usp=sharing"><img src="docs/screenshots/00-video-walkthrough.png" alt="Watch the Sweety walkthrough video (2:52)" width="800" /></a><br /><sub>Click the image to watch the 2:52 walkthrough on Google Drive</sub></p>
 
 ---
 
